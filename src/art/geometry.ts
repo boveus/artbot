@@ -1,3 +1,6 @@
+import { loom, prism, terraces } from './architecture'
+import { atlas, chimes, eclipse, knot, phyllotaxis, tiles } from './kinetic'
+import { bloom, dunes, shoal } from './nature'
 import { clamp, ease, lerp } from './random'
 
 export type Point = { x: number; y: number }
@@ -16,17 +19,77 @@ export type Shape = {
   rise: number
   tilt: number
   detail: number
-  // Negative values stretch the contours into ribbons. Positive values
-  // move the pivot inside the curve and sweep it around a circle.
-  fold: number
+  family: Family
+  variant: number
+  hand: number
+  transition?: { target: Shape; t: number }
 }
 export type Ripple = Point & { age: number; power: number }
-export type Mark = Point & { age: number; type: 'orb' | 'line' | 'triangle' | 'square'; size: number }
+export type Mark = Point & {
+  age: number
+  type: 'orb' | 'line' | 'triangle' | 'square'
+  size: number
+}
 
 export const TAU = Math.PI * 2
 export const { sin, cos } = Math
 
-export function createShape(random: () => number, fold: number): Shape {
+// Fixed counts keep a discrete subject (a bird, tile or pendulum) attached
+// to its own position while the learner varies line weight and density.
+function design(draw: typeof fan, width: number, count = 0, fill = 0, guides = 0) {
+  return { draw, width, count, fill, guides }
+}
+
+const designs = {
+  fan: design(fan, 1.38, 0, 0, 1),
+  ribbon: design(fan, 1.38, 0, 0, 1),
+  rosette: design(fan, 1.38, 0, 0, 1),
+  terraces: design(terraces, 1.27, 62),
+  prism: design(prism, 1.42, 64),
+  loom: design(loom, 1.14, 45),
+  bloom: design(bloom, 1.7, 78, 0.16),
+  shoal: design(shoal, 1.8, 60, 0.79),
+  dunes: design(dunes, 1.14, 61),
+  knot: design(knot, 1.65, 96),
+  eclipse: design(eclipse, 1.35, 75),
+  atlas: design(atlas, 1.55, 60),
+  tiles: design(tiles, 0.8, 60, 0.93),
+  phyllotaxis: design(phyllotaxis, 1.15, 100, 0.77),
+  chimes: design(chimes, 1.28, 36, 0.96),
+}
+export type Family = keyof typeof designs
+export const families = Object.keys(designs) as Family[]
+
+export function lineCount(shape: Shape, detail: number) {
+  return designs[shape.family].count || Math.round(clamp(detail * shape.detail, 22, 124))
+}
+
+export function lineStyle(shape: Shape, detail: number) {
+  function style(a: Shape) {
+    const { width, count, fill, guides } = designs[a.family]
+    const weight = count ? 1 + (a.detail - 0.9) * 0.7 : 1
+    return {
+      width: width * weight * (90 / detail) ** (count ? 0.34 : 0.7),
+      fill,
+      underlay: a.family === 'chimes' ? 0 : fill,
+      guides,
+    }
+  }
+  const a = style(shape)
+  if (!shape.transition) return a
+  const { target, t } = shape.transition
+  const b = style(target)
+  const fade = (left: number, right: number) => left * (1 - ease(t * 3)) + right * ease(t * 3 - 2)
+  return {
+    width: lerp(a.width, b.width, t),
+    // Fully painted areas thin to a wireframe before re-forming.
+    fill: fade(a.fill, b.fill),
+    underlay: fade(a.underlay, b.underlay),
+    guides: lerp(a.guides, b.guides, t),
+  }
+}
+
+export function createShape(random: () => number, family: Family): Shape {
   const make = (i: number): Fan => ({
     reach: 398 + random() * 60,
     breadth: 102 + random() * 90,
@@ -42,7 +105,9 @@ export function createShape(random: () => number, fold: number): Shape {
     rise: random() * 43 - 21,
     tilt: random() * 0.36 - 0.18,
     detail: 0.75 + random() * 0.3,
-    fold,
+    family,
+    variant: random(),
+    hand: random() < 0.5 ? 1 : -1,
   }
 }
 
@@ -61,25 +126,28 @@ function mixFan(a: Fan, b: Fan, t: number): Fan {
 export function morph(a: Shape, b: Shape, t: number): Shape {
   if (t >= 1) return b
   if (t <= 0) return a
+  if (a.family !== b.family) return { ...a, transition: { target: b, t } }
   return {
     fans: [mixFan(a.fans[0], b.fans[0], t), mixFan(a.fans[1], b.fans[1], t)],
     gap: lerp(a.gap, b.gap, t),
     rise: lerp(a.rise, b.rise, t),
     tilt: lerp(a.tilt, b.tilt, t),
     detail: lerp(a.detail, b.detail, t),
-    fold: lerp(a.fold, b.fold, t),
+    family: a.family,
+    hand: a.hand,
+    variant: a.variant,
   }
 }
 
 // Four smooth Bézier segments form a contour. Its inner tip turns around
 // a shared pivot while the far edge travels in a wide, slower arc.
-export function contour(shape: Shape, side: number, s: number, time: number, ripple?: Ripple) {
+function fan(shape: Shape, side: number, s: number, time: number): number[][] {
   const f = shape.fans[side]
   const sign = side ? 1 : -1
   const beat = f.phase + time * 0.165
   const breath = sin(beat + s * 2.6)
-  const rosette = Math.max(0, shape.fold)
-  const ribbon = Math.max(0, -shape.fold)
+  const rosette = shape.family === 'rosette' ? 1 : 0
+  const ribbon = shape.family === 'ribbon' ? 1 : 0
   const turn =
     (s - 0.5) * (f.spread * (1 - ribbon * 0.55) + rosette * 4.75) +
     f.angle +
@@ -88,13 +156,19 @@ export function contour(shape: Shape, side: number, s: number, time: number, rip
   const winding = f.curl * sin(s * Math.PI * f.wave + 0.51 * cos(beat))
   const reach =
     f.reach *
-    (0.8 + 0.17 * cos(s * Math.PI + 0.65 * sin(beat)) + 0.038 * breath - rosette * 0.1 + ribbon * 0.06)
-  const wide = f.breadth * (0.62 + 0.37 * sin(s * Math.PI) + 0.09 * cos(beat + s)) * (1 - ribbon * 0.65)
+    (0.8 +
+      0.17 * cos(s * Math.PI + 0.65 * sin(beat)) +
+      0.038 * breath -
+      rosette * 0.1 +
+      ribbon * 0.06)
+  const wide =
+    f.breadth * (0.62 + 0.37 * sin(s * Math.PI) + 0.09 * cos(beat + s)) * (1 - ribbon * 0.65)
   const ex = sign * cos(turn),
     ey = sign * sin(turn)
   const pivot = rosette * reach * 0.38
   const x =
-    sign * (shape.gap * 0.5 + 5 * sin(beat) + 31 * s * s + 11 * s * breath + 190 * rosette) - ex * pivot
+    sign * (shape.gap * 0.5 + 5 * sin(beat) + 31 * s * s + 11 * s * breath + 190 * rosette) -
+    ex * pivot
   const y = sign * (shape.rise + 38 * s * sin(beat + s * 3) + ribbon * 115 * (s - 0.5)) - ey * pivot
   const bend = 0.16 * reach * winding + ribbon * 122 * sin(s * 5.2 + beat)
   const roundness = 0.29 + 0.13 * s * f.curl
@@ -124,7 +198,32 @@ export function contour(shape: Shape, side: number, s: number, time: number, rip
     const py = y + ey * p[0] + ex * p[1]
     p[0] = px
     p[1] = py
+  }
+  return points
+}
+
+// All motifs use four cubic segments. Match the knots in drawing space,
+// then apply the same visitor displacement to either side of a transition.
+export function contour(
+  shape: Shape,
+  side: number,
+  s: number,
+  time: number,
+  ripple?: Ripple,
+  nextS = s,
+) {
+  const points = designs[shape.family].draw(shape, side, s, time)
+  if (shape.transition) {
+    const { target, t } = shape.transition
+    const next = designs[target.family].draw(target, side, nextS, time)
+    for (let i = 0; i < points.length; i++) {
+      points[i][0] = lerp(points[i][0], next[i][0], t)
+      points[i][1] = lerp(points[i][1], next[i][1], t)
+    }
+  }
+  for (const p of points) {
     if (ripple && ripple.age < 4) {
+      const [px, py] = p
       const dx = px - ripple.x,
         dy = py - ripple.y
       const dist = Math.hypot(dx, dy)
@@ -133,6 +232,8 @@ export function contour(shape: Shape, side: number, s: number, time: number, rip
       p[0] += (dx - dy * 0.71) * push
       p[1] += (dy + dx * 0.71) * push
     }
+    const horizontal = Math.abs(p[0]) - 476
+    if (horizontal > 0) p[0] = Math.sign(p[0]) * (476 + 68 * Math.tanh(horizontal / 68))
     // Ease the outside of tall gestures away from the title and controls.
     const excess = Math.abs(p[1]) - 246
     if (excess > 0) p[1] = Math.sign(p[1]) * (246 + 64 * Math.tanh(excess / 64))
@@ -167,16 +268,21 @@ export function contours(
   progress: number,
   ripple?: Ripple,
 ) {
-  const count = Math.round(clamp(detail * shape.detail, 22, 124))
+  const from = lineCount(shape, detail)
+  const to = shape.transition ? lineCount(shape.transition.target, detail) : from
+  const count = Math.max(from, to)
+  // Repeat the nearest line of a sparser motif while it unfurls into a denser one.
+  const sample = (n: number, size: number) =>
+    Math.round((n * (size - 1)) / (count - 1)) / (size - 1)
   const segments = Math.max(0, Math.ceil(count * progress))
   let d = ''
   for (let n = 0; n < segments; n++) {
-    const points = contour(shape, side, n / (count - 1), time, ripple)
-    if (progress < 1) {
+    const points = contour(shape, side, sample(n, from), time, ripple, sample(n, to))
+    if (progress < 1 && designs[shape.family].guides && !shape.transition) {
       const sign = side ? 1 : -1
       // Ribbons and rosettes reveal their silhouettes from the first strokes.
       // Fans keep the original two circles unfolding into broad curves.
-      const open = lerp(Math.abs(shape.fold) * 0.78, 1, ease((progress - 0.035) / 0.87))
+      const open = lerp(shape.family === 'fan' ? 0 : 0.78, 1, ease((progress - 0.035) / 0.87))
       const radius = (107 + n * 0.44) * ease(progress * 14)
       for (let i = 0; i < points.length; i++) {
         points[i][0] = lerp(sign * (145 + circle[i][0] * radius), points[i][0], open)

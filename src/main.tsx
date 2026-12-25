@@ -5,7 +5,8 @@ import '@fontsource/ibm-plex-mono/latin-400.css'
 import '@fontsource/instrument-serif/latin-400-italic.css'
 import './style.css'
 import { createRenderer, download, snapshot } from './art/renderer'
-import { intentions, Performance, rememberStudy } from './art/performance'
+import { intentions, Performance } from './art/performance'
+import { rememberStudy } from './art/studies'
 
 type Advisor = ReturnType<typeof import('./needle').createAdvisor>
 type ModelState = 'off' | 'loading' | 'ready' | 'failed'

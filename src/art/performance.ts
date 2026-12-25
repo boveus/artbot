@@ -4,6 +4,7 @@ import {
   contour,
   cos,
   createShape,
+  lineCount,
   morph,
   sin,
   type Mark,
@@ -11,75 +12,9 @@ import {
   type Ripple,
   type Shape,
 } from './geometry'
+import { chooseStudy, recentStudies, type Store, type Study } from './studies'
 
-const palettes = [
-  ['#113ac2', '#f13717'],
-  ['#007c82', '#ee5024'],
-  ['#48248d', '#de2852'],
-  ['#143ba6', '#dc8114'],
-  ['#1c359a', '#bd2752'],
-  ['#005e62', '#973c99'],
-]
-const titles = [
-  'Mutual Orbit',
-  'A Narrow Escape',
-  'Soft Collision',
-  'Tidal Memory',
-  'Quiet Friction',
-  'After the Bend',
-  'Borrowed Gravity',
-  'In Passing',
-  'Intervals',
-  'An Unfinished Circle',
-  'Countercurrent',
-  'A Change of Air',
-  'The Far Edge',
-  'Between Two Lines',
-  'Echo Chamber',
-]
 export const intentions: Intention[] = ['hold', 'echo', 'open', 'break']
-
-export type Study = { number: number; title: string; colors: string[]; fold: number }
-type Store = Pick<Storage, 'getItem' | 'setItem'>
-const lastStudyKey = 'artbot.lastStudy'
-
-// Remember only style choices, never a seed, drawing or pointer position.
-export function rememberStudy(study: Study, storage: Store) {
-  try {
-    const style = {
-      fold: study.fold,
-      palette: palettes.indexOf(study.colors),
-      title: titles.indexOf(study.title),
-    }
-    storage.setItem(lastStudyKey, JSON.stringify(style))
-  } catch {
-    // A new seed can still avoid the current study in memory.
-  }
-}
-
-function lastStudy(storage?: Store) {
-  try {
-    const saved = JSON.parse(storage?.getItem(lastStudyKey) ?? 'null')
-    if (Number.isInteger(saved?.fold) && Number.isInteger(saved.palette) && Number.isInteger(saved.title)) {
-      return { fold: saved.fold, colors: palettes[saved.palette], title: titles[saved.title] }
-    }
-  } catch {
-    // An unreadable history leaves all starting styles available.
-  }
-}
-
-function chooseStudy(random: () => number, number: number, previous?: Omit<Study, 'number'>): Study {
-  function pick<T>(options: T[], avoid?: T): T {
-    const choices = options.filter((value) => value !== avoid)
-    return choices[Math.floor(random() * choices.length)]
-  }
-  return {
-    number,
-    title: pick(titles, previous?.title),
-    colors: pick(palettes, previous?.colors),
-    fold: pick([-1, 0, 1], previous?.fold),
-  }
-}
 
 export type Frame = {
   shape: Shape
@@ -122,7 +57,7 @@ export function observe(frame: Frame, repetition: number): Observation {
   let visible = 0,
     travel = 0,
     samples = 0
-  const tips: number[][][] = [[], []]
+  const samplesByInk: number[][][] = [[], []]
   for (const side of [0, 1]) {
     for (let n = 0; n < 9; n++) {
       const points = contour(shape, side, n / 8, time, ripple)
@@ -130,30 +65,38 @@ export function observe(frame: Frame, repetition: number): Observation {
       for (let i = 0; i < points.length; i += 3) {
         const [x, y] = points[i]
         if (Math.abs(x) < 555 && Math.abs(y) < 345) visible++
+        samplesByInk[side].push(points[i])
         extent[side] += Math.hypot(x, y)
         travel += Math.hypot(prior[i][0] - x, prior[i][1] - y)
         samples++
       }
-      tips[side].push(points[0])
-      if (shape.fold > 0) tips[side].push(points[3], points[6], points[9])
     }
   }
   const [a, b] = shape.fans
-  let separation = Infinity
-  let overlap = 0
-  for (const [x, y] of tips[0]) {
-    for (const [u, v] of tips[1]) {
-      separation = Math.min(separation, Math.hypot(x - u, y - v))
-      // Opposing tips can pass one another vertically without colliding.
-      overlap = Math.max(overlap, x - u - Math.abs(y - v) * 0.45)
+  // Compare nearby strokes in both directions. In a spiral or a woven field
+  // the inks can change sides without ever touching.
+  const distances: number[] = []
+  let contact = 0
+  for (const side of [0, 1]) {
+    for (const [x, y] of samplesByInk[side]) {
+      let nearest = Infinity
+      for (const [u, v] of samplesByInk[1 - side]) {
+        nearest = Math.min(nearest, (x - u) ** 2 + (y - v) ** 2)
+      }
+      const distance = Math.sqrt(nearest)
+      contact += clamp(1 - distance / 45)
+      distances.push(distance)
     }
   }
+  distances.sort((u, v) => u - v)
+  const separation = distances[Math.floor(samples * 0.1)]
+  const overlap = clamp((contact / samples - 0.1) * 3)
   const openness = (a.breadth + b.breadth) / 310
   const symmetry = 1 - Math.abs(a.angle - b.angle) * 0.8 - Math.abs(a.spread - b.spread) * 0.4
   return {
     density: clamp(((extent[0] + extent[1]) / samples / 390) * openness * shape.detail),
     gap: overlap ? 0 : clamp(separation / 690),
-    overlap: clamp(overlap / 90),
+    overlap,
     balance: clamp(symmetry - Math.abs(extent[0] - extent[1]) / (extent[0] + extent[1])),
     motion: clamp(travel / samples / 10),
     visibility: visible / samples,
@@ -270,14 +213,16 @@ export class Performance {
     this.random = randomSequence(seed)
     this.captionRandom = randomSequence(seed ^ 2398)
     this.learner = previous?.learner ?? new Learner(randomSequence(seed ^ 8342472), storage)
-    const prior = previous?.study ?? lastStudy(storage)
+    const prior = previous?.study.history ?? recentStudies(storage)
     this.study = chooseStudy(this.random, (previous?.study.number ?? 0) + 1, prior)
-    this.shape = this.target = createShape(this.random, this.study.fold)
+    this.shape = this.target = createShape(this.random, this.study.family)
     this.nextStudy = 56 + this.random() * 28
   }
 
   private get repetition() {
-    return this.recent.length < 2 ? 0 : 1 - (new Set(this.recent).size - 1) / (this.recent.length - 1)
+    return this.recent.length < 2
+      ? 0
+      : 1 - (new Set(this.recent).size - 1) / (this.recent.length - 1)
   }
 
   private say(text: string) {
@@ -291,9 +236,10 @@ export class Performance {
   // paper should not interrupt a gesture or invalidate the artist's goal.
   nearDrawing(p: Point) {
     const shape = this.currentShape()
+    const count = lineCount(shape, 24)
     for (const side of [0, 1]) {
-      for (let n = 0; n <= 6; n++) {
-        const pts = contour(shape, side, n / 6, this.angleTime)
+      for (let n = 0; n < count; n++) {
+        const pts = contour(shape, side, n / (count - 1), this.angleTime)
         for (let j = 0; j < 12; j += 3) {
           const [a, b, c, d] = [pts[j], pts[j + 1], pts[j + 2], pts[(j + 3) % 12]]
           for (let t = 0; t < 1; t += 0.25) {
@@ -392,12 +338,12 @@ export class Performance {
     this.bend = undefined
     let kind = this.learner.chooseTransition(before)
     if (kind === 'fresh' && this.lastTransition === kind) kind = 'carry'
-    const next = chooseStudy(this.random, this.study.number + 1, this.study)
+    const next = chooseStudy(this.random, this.study.number + 1, this.study.history)
     this.transition = { kind, next, at: this.time, before, keeper: satelliteAt(this.angleTime) }
     if (kind !== 'transform') this.mark = undefined
     this.lastTransition = kind
     this.shape = this.target
-    this.target = createShape(this.random, next.fold)
+    this.target = createShape(this.random, next.family)
     this.invalidate()
   }
 

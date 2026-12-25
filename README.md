@@ -2,7 +2,9 @@
 
 [Watch the live performance](https://brandonsstewart.com/artbot/) · [Direct GitHub Pages build](https://boveus.github.io/artbot/)
 
-Artbot is Brandon Stewart’s experiment in autonomous drawing. Each visit starts a new SVG performance as fans of fine lines fold into ribbons and open into rosettes. Watch the black dot when a study ends. Artbot sometimes keeps it as the first mark of the next drawing.
+Artbot is Brandon Stewart’s experiment in autonomous drawing. One visit might open with a flock in flight, another with a grid of turning tiles or a pair of interlocking towers. Watch the black dot when a study ends. Artbot sometimes keeps it as the first mark of the next drawing.
+
+The artist draws from 15 families of geometry and 16 ink pairs. Each family has its own arrangement, movement and line weight. The drawings share a four-segment Bézier structure so a field of pendulums can turn into a spiral or a mountain range while it moves.
 
 ## Run locally
 
@@ -14,6 +16,8 @@ npm run dev
 ```
 
 Open the `/artbot/` URL printed by Vite, usually [http://localhost:5173/artbot/](http://localhost:5173/artbot/). The drawing starts on its own.
+
+To compare all 15 families, open [the study sheet](tools/studies.html) at `/artbot/tools/studies.html` on the development server. Add `?portrait&seed=42&time=12` to see a phone layout twelve seconds into a different set of openings.
 
 ## Influence the drawing
 
@@ -35,7 +39,7 @@ The [performance engine](src/art/performance.ts) measures gaps, overlap, motion 
 
 At the end of a study, Artbot chooses whether to keep a mark, transform the drawing or start fresh. Occasionally it picks a caption from a set of observations written for the gesture or transition it just completed.
 
-Artbot saves numeric preferences under `artbot.personality` in this browser’s local storage. It also remembers the most recent shape family, palette and title as three numbers under `artbot.lastStudy` so they change on the next visit. The seed, drawing and pointer coordinates stay in memory. If storage is blocked, Artbot still draws a random opening and learning lasts for the visit.
+Artbot saves numeric preferences under `artbot.personality` in this browser’s local storage. Under `artbot.lastStudy` it keeps the last 11 family names and five palette numbers. It avoids these choices when you return, shuffle or let it move to the next study. The seed, drawing and pointer coordinates stay in memory. If storage is blocked, learning and history last for the visit.
 
 ### Optional Needle 3 experiment
 

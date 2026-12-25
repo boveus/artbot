@@ -24,14 +24,15 @@ const vite = await createServer({
   optimizeDeps: { noDiscovery: true },
 })
 const { Performance, intentions } = await vite.ssrLoadModule('/src/art/performance.ts')
-const { contours } = await vite.ssrLoadModule('/src/art/geometry.ts')
+const { contours, lineStyle } = await vite.ssrLoadModule('/src/art/geometry.ts')
 await vite.close()
 
 function still(frame) {
   const { shape, colors, time, growth, ripple, opacity, satellite, satelliteOpacity } = frame
+  const style = lineStyle(shape, 90)
   const paths = colors.map((ink, side) => {
     const d = contours(shape, side, time, 90, growth, ripple)
-    return `<path d="${d}" fill="none" stroke="${ink}" stroke-width="1.38" opacity="${opacity}"/>`
+    return `<path d="${d}" fill="${ink}" fill-opacity="${side ? style.fill : style.underlay}" stroke="${ink}" stroke-width="${style.width}" stroke-linejoin="round" opacity="${opacity}"/>`
   })
   return `${paths.join('')}<circle cx="${satellite.x}" cy="${satellite.y}" r="8" opacity="${satelliteOpacity}"/>`
 }

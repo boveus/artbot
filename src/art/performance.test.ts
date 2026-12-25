@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from 'vitest'
-import type { Transition } from '../learning'
-import { contour, contours } from './geometry'
-import { observe, Performance, rememberStudy, summarize, type Frame } from './performance'
+import type { Intention, Observation, Transition } from '../learning'
+import { contour, contours, families } from './geometry'
+import { observe, Performance, summarize, type Frame } from './performance'
+import { palettes, rememberStudy } from './studies'
 
 const tick = 0.05
 
@@ -170,25 +171,35 @@ describe('live decisions', () => {
 
 describe('changing compositions', () => {
   it('opens across the full set of geometries and palettes', () => {
-    const openings = Array.from({ length: 100 }, (_, seed) => new Performance(seed).frame())
-    expect(new Set(openings.map((frame) => frame.shape.fold))).toEqual(new Set([-1, 0, 1]))
-    expect(new Set(openings.map((frame) => frame.colors.join()))).toHaveLength(6)
+    const openings = Array.from({ length: 256 }, (_, seed) =>
+      new Performance(Math.imul(seed, 2654435761)).frame(),
+    )
+    expect(new Set(openings.map((frame) => frame.shape.family))).toEqual(new Set(families))
+    expect(new Set(openings.map((frame) => frame.colors.join()))).toHaveLength(palettes.length)
   })
 
-  it('avoids the last style on return even when the same seed is drawn', () => {
+  it('gives twelve different compositions and six palettes in a row, even on repeated seeds', () => {
     const data = new Map<string, string>()
     const storage = {
       getItem: (key: string) => data.get(key) ?? null,
-      setItem: (key: string, value: string) => { data.set(key, value) },
+      setItem: (key: string, value: string) => {
+        data.set(key, value)
+      },
     }
     let last = new Performance(42, storage)
-    for (let i = 0; i < 30; i++) {
+    const familiesSeen = [last.study.family]
+    const inksSeen = [last.study.colors]
+    for (let i = 0; i < 60; i++) {
       rememberStudy(last.study, storage)
       const next = new Performance(42, storage)
       expect(next.study.number).toBe(1)
       expect(next.study.title).not.toBe(last.study.title)
-      expect(next.frame().shape.fold).not.toBe(last.frame().shape.fold)
+      expect(next.frame().shape.family).not.toBe(last.frame().shape.family)
       expect(next.study.colors).not.toEqual(last.study.colors)
+      expect(familiesSeen.slice(-11)).not.toContain(next.study.family)
+      expect(inksSeen.slice(-5)).not.toContainEqual(next.study.colors)
+      familiesSeen.push(next.study.family)
+      inksSeen.push(next.study.colors)
       last = next
     }
     expect([...data.keys()]).toEqual(['artbot.lastStudy'])
@@ -201,16 +212,23 @@ describe('changing compositions', () => {
     const next = new Performance(252, undefined, current)
     expect(next.learner).toBe(current.learner)
     expect(next.study.number).toBe(current.study.number + 1)
-    expect(next.study.fold).not.toBe(current.study.fold)
+    expect(next.study.family).not.toBe(current.study.family)
     expect(next.study.colors).not.toEqual(current.study.colors)
     expect(next.transition).toBeUndefined()
     expect(next.request).toBeUndefined()
-    expect(next.frame()).toMatchObject({ growth: 1, opacity: 1, mark: undefined, ripple: undefined })
+    expect(next.frame()).toMatchObject({
+      growth: 1,
+      opacity: 1,
+      mark: undefined,
+      ripple: undefined,
+    })
     expect(path(next.frame()).length).toBeGreaterThan(0)
   })
 
   it('draws when style history is unreadable or storage is blocked', () => {
-    const blocked = () => { throw new Error('storage denied') }
+    const blocked = () => {
+      throw new Error('storage denied')
+    }
     for (const getItem of [blocked, () => '{', () => '{"fold":null}']) {
       const storage = { getItem, setItem: blocked }
       const art = new Performance(6, storage)
@@ -242,7 +260,7 @@ describe('changing compositions', () => {
     expect(art.frame().opacity).toBe(1)
     expect(art.frame().growth).toBe(1)
     expect(art.frame().colors).toEqual(next.colors)
-    expect(art.frame().shape.fold).not.toBe(initial.fold)
+    expect(art.frame().shape.family).not.toBe(initial.family)
     expect(next.colors).not.toEqual(initial.colors)
     until(art, () => !!art.gesture)
   })
@@ -272,6 +290,7 @@ describe('a long performance', () => {
       },
     }
     const art = new Performance(27, storage)
+    const attempts: { goal: Intention; before: Observation }[] = []
     expect(art.frame().growth).toBe(0)
     let captions = 0
     let lastCaption = { at: -Infinity, text: '' }
@@ -281,6 +300,7 @@ describe('a long performance', () => {
       const gesture = art.gesture
       const transition = art.transition
       art.step(1 / 60)
+      if (gesture && gesture !== art.gesture && !gesture.disturbed) attempts.push(gesture)
       if (art.caption && art.caption.at !== lastCaption.at) {
         expect(art.caption.at - lastCaption.at).toBeGreaterThanOrEqual(21)
         expect(art.caption.text).not.toBe(lastCaption.text)
@@ -319,9 +339,13 @@ describe('a long performance', () => {
     expect(next.frame().growth).toBe(0)
     expect(next.study.number).toBe(1)
     const fresh = new Performance(28)
-    const scene = observe(art.frame(), 0)
+    // Replay the decisions actually practiced. A long performance may never
+    // have tried holding a gap in the specific scene it ends on.
+    expect(attempts.length).toBeGreaterThan(30)
     const decisions = (session: Performance) =>
-      Array.from({ length: 100 }, () => session.learner.chooseMove('hold', scene))
+      attempts.flatMap(({ goal, before }) =>
+        Array.from({ length: 20 }, () => session.learner.chooseMove(goal, before)),
+      )
     expect(decisions(next)).not.toEqual(decisions(fresh))
   })
 })

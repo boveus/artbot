@@ -1,4 +1,4 @@
-import { contours, sin, cos, TAU, type Mark, type Point } from './geometry'
+import { contours, lineStyle, sin, cos, TAU, type Mark, type Point } from './geometry'
 import { clamp, ease } from './random'
 import type { Frame } from './performance'
 
@@ -55,8 +55,8 @@ export function createRenderer(svg: SVGSVGElement) {
   const orbits = create(field, 'g', { fill: 'none', stroke: '#211f1a', 'stroke-width': 0.78 })
   const arc = create(orbits, 'path')
   const thread = create(orbits, 'path')
-  const ink = create(field, 'g', { fill: 'none' })
-  const fans = [create(ink, 'path'), create(ink, 'path')]
+  const ink = create(field, 'g', { 'stroke-linejoin': 'round' })
+  const layers = [create(ink, 'path'), create(ink, 'path')]
   const accents = create(field, 'g')
   const dots = [3.1, 1.9, 6.8, 2.9, 3.7, 2.3, 4.5].map((r) => create(accents, 'circle', { r }))
   const keeper = create(field, 'circle', { r: 8.6 })
@@ -72,13 +72,12 @@ export function createRenderer(svg: SVGSVGElement) {
     height = Math.max(1, svg.clientHeight)
     const aspect = width / height
     const portrait = aspect < 0.92
-    const angle = portrait ? -68 : aspect < 1.2 ? -19 : 0
+    const angle = portrait ? -88 : aspect < 1.2 ? -12 : 0
     const w = Math.max(portrait ? 715 : 1130, (portrait ? 1270 : 800) * aspect)
     size = { w, h: w / aspect, angle }
     svg.setAttribute('viewBox', [-w / 2, -size.h / 2, w, size.h].join(' '))
     field.setAttribute('transform', 'rotate(' + angle + ')')
     detail = width < 620 ? 51 : width < 900 ? 65 : 90
-    ink.setAttribute('stroke-width', String(1.38 * Math.pow(90 / detail, 0.7)))
     if (lastFrame) render(lastFrame)
   }
   resize()
@@ -96,9 +95,15 @@ export function createRenderer(svg: SVGSVGElement) {
   function render(frame: Frame) {
     lastFrame = frame
     const { shape, time, colors, growth, opacity, satellite, mark, ripple } = frame
+    const style = lineStyle(shape, detail)
+    if (svg.dataset.family !== shape.family) svg.dataset.family = shape.family
+    ink.setAttribute('stroke-width', String(style.width))
     for (const side of [0, 1]) {
-      const path = fans[side]
+      const path = layers[side]
       path.setAttribute('stroke', colors[side])
+      const opacity = side ? style.fill : style.underlay
+      path.setAttribute('fill-opacity', String(opacity))
+      path.setAttribute('fill', opacity ? colors[side] : 'none')
       path.setAttribute(
         'd',
         contours(
@@ -112,9 +117,23 @@ export function createRenderer(svg: SVGSVGElement) {
       )
     }
     ink.setAttribute('opacity', String(opacity))
-    const alpha = String(ease(growth) * opacity)
+    const alpha = String(ease(growth) * opacity * style.guides)
     orbits.setAttribute('opacity', alpha)
     accents.setAttribute('opacity', alpha)
+    if (style.guides) drawOrbits(time)
+    locate(keeper, satellite)
+    keeper.setAttribute('opacity', String(frame.satelliteOpacity))
+    if (mark) {
+      surprise.setAttribute('d', drawMark(mark))
+      surprise.setAttribute(
+        'transform',
+        'translate(' + mark.x + ' ' + mark.y + ') rotate(' + mark.age * 27 + ')',
+      )
+      surprise.setAttribute('opacity', String(1 - ease((mark.age - 5) / 3)))
+    } else surprise.removeAttribute('d')
+  }
+
+  function drawOrbits(time: number) {
     const ax = 18 * sin(time * 0.071)
     const ay = 24 * sin(time * 0.12)
     arc.setAttribute(
@@ -142,16 +161,6 @@ export function createRenderer(svg: SVGSVGElement) {
     ]
     dots.forEach((dot, i) => locate(dot, pts[i]))
     dots[4].setAttribute('fill', '#df8c16')
-    locate(keeper, satellite)
-    keeper.setAttribute('opacity', String(frame.satelliteOpacity))
-    if (mark) {
-      surprise.setAttribute('d', drawMark(mark))
-      surprise.setAttribute(
-        'transform',
-        'translate(' + mark.x + ' ' + mark.y + ') rotate(' + mark.age * 27 + ')',
-      )
-      surprise.setAttribute('opacity', String(1 - ease((mark.age - 5) / 3)))
-    } else surprise.removeAttribute('d')
   }
 
   return { render, point, destroy: () => observer.disconnect() }
