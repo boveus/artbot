@@ -1,0 +1,224 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Artbot rendering benchmark</title>
+  <style>
+    body {
+      margin: 14px;
+      color: #24231f;
+      background: #efeee9;
+      font:
+        14px system-ui,
+        sans-serif;
+    }
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    h1,
+    h2 {
+      font-size: 16px;
+      margin: 0 0 8px;
+    }
+    main {
+      display: grid;
+      grid-auto-flow: column;
+      grid-auto-columns: minmax(0, 1fr);
+      gap: 14px;
+    }
+    .preview {
+      width: min(100%, 1280px, 74vh);
+      aspect-ratio: 8/5;
+      overflow: hidden;
+    }
+    iframe {
+      display: block;
+      width: 1280px;
+      height: 800px;
+      border: none;
+      transform-origin: top left;
+      pointer-events: none;
+    }
+    table {
+      border-collapse: collapse;
+      width: 100%;
+      white-space: nowrap;
+    }
+    .stats {
+      overflow-x: auto;
+      font-variant-numeric: tabular-nums;
+      font-size: 13px;
+    }
+    th,
+    td {
+      text-align: right;
+      padding: 5px 3px;
+      border-bottom: 1px solid #d4d1c8;
+    }
+    th:first-child {
+      text-align: left;
+    }
+    p {
+      margin: 7px 0;
+    }
+    footer {
+      font-size: 12px;
+      margin-top: 12px;
+    }
+    @media (width < 800px) {
+      main {
+        grid-auto-flow: row;
+        grid-template-columns: minmax(0, 1fr);
+      }
+      section {
+        min-width: 0;
+      }
+      .stats {
+        font-size: 12px;
+      }
+      th,
+      td {
+        padding-inline: 2px;
+      }
+    }
+  </style>
+  <header>
+    <h1>Artbot · 1280 × 800 per frame</h1>
+    <strong id="timer">Starting</strong>
+  </header>
+  <main></main>
+  <footer>
+    SVG drawing updates per second. Intervals in milliseconds. Slow frames exceed 33.3 ms. Peak counts
+    both fans, sampled once per second. Keep this tab visible.
+  </footer>
+  <script>
+    const query = new URLSearchParams(location.search)
+    const arms = query.has('solo') ? [query.get('needle') === '1'] : [false, true]
+    const start = performance.now()
+    const duration = 600000
+    const timer = document.getElementById('timer')
+    let hidden = document.hidden
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) hidden = true
+    })
+
+    // A bounded histogram avoids repeatedly sorting every interval on the page.
+    function stats() {
+      return { frames: 0, count: 0, slow: 0, peak: 0, bins: new Uint32Array(2001) }
+    }
+    function record(s, interval) {
+      s.frames++
+      if (interval === null) return
+      s.count++
+      s.slow += Number(interval > 1000 / 30)
+      s.bins[Math.min(2000, Math.round(interval * 10))]++
+    }
+    function percentile(s, fraction) {
+      if (!s.count) return '–'
+      let left = Math.ceil(s.count * fraction)
+      for (let i = 0; i < s.bins.length; i++) {
+        left -= s.bins[i]
+        if (left <= 0) return i === 2000 ? '≥200' : (i / 10).toFixed(1)
+      }
+    }
+    function row(label, s, ms) {
+      const values = [
+        s.frames,
+        ((1000 * s.frames) / ms).toFixed(1),
+        percentile(s, 0.5),
+        percentile(s, 0.95),
+        s.slow,
+        s.peak,
+      ]
+      return '<tr><th>' + label + '</th>' + values.map((n) => '<td>' + n + '</td>').join('') + '</tr>'
+    }
+
+    function measure(needle) {
+      const title = needle ? 'Learner + Needle requested' : 'Learner only'
+      const panel = document.createElement('section')
+      panel.innerHTML =
+        '<h2>' +
+        title +
+        '</h2><div class="preview"><iframe title="' +
+        title +
+        '"></iframe></div><div class="stats"><p>Waiting for the first drawing…</p>' +
+        '<table><thead><tr><th>Window</th><th>Frames</th><th>FPS</th><th>p50</th><th>p95</th><th>Slow</th><th>Peak</th></tr></thead><tbody></tbody></table></div>'
+      const frame = panel.querySelector('iframe')
+      const body = panel.querySelector('tbody')
+      const status = panel.querySelector('p')
+      const full = stats(),
+        first = stats(),
+        last = stats()
+      let latest = stats(),
+        previous = null,
+        since = 0,
+        observer
+      const initial = []
+      function updateFrame() {
+        const t = performance.now() - start
+        if (t >= duration) return
+        const dt = previous === null ? null : t - previous
+        previous = t
+        if (initial.length < 5) initial.push(t.toFixed(1))
+        record(full, dt)
+        record(latest, dt)
+        if (t < 60000) record(first, dt)
+        if (t >= duration - 60000) record(last, dt)
+      }
+      frame.addEventListener('load', () => {
+        observer?.disconnect()
+        observer = new MutationObserver((records) => {
+          // Both fans and the decorative orbits update synchronously. Count the batch once.
+          if (records.some((r) => r.target.closest('svg.drawing'))) updateFrame()
+        })
+        observer.observe(frame.contentDocument.documentElement, {
+          attributes: true,
+          attributeFilter: ['d'],
+          subtree: true,
+        })
+      })
+      frame.src = needle ? './?needle=1' : './'
+      document.querySelector('main').append(panel)
+      new ResizeObserver(([entry]) => {
+        frame.style.transform = 'scale(' + entry.contentRect.width / 1280 + ')'
+      }).observe(panel.querySelector('.preview'))
+
+      return (elapsed) => {
+        const paths = frame.contentDocument.querySelectorAll('svg.drawing path[stroke]')
+        let count = 0
+        for (const path of paths) count += (path.getAttribute('d')?.match(/M/g) || []).length
+        full.peak = Math.max(full.peak, count)
+        latest.peak = count
+        if (elapsed <= 60000) first.peak = Math.max(first.peak, count)
+        if (elapsed > duration - 60000) last.peak = Math.max(last.peak, count)
+        const model = needle ? frame.contentDocument.querySelector('.options p')?.textContent : ''
+        if (initial.length)
+          status.textContent =
+            'First drawing updates (ms) · ' + initial.join(' / ') + (model ? ' · ' + model : '')
+        body.innerHTML =
+          row('Latest', latest, elapsed - since) +
+          row('Overall', full, elapsed) +
+          row('First minute', first, Math.min(elapsed, 60000)) +
+          (elapsed > duration - 60000 ? row('Last minute', last, elapsed - duration + 60000) : '')
+        since = elapsed
+        latest = stats()
+        if (elapsed >= duration) observer?.disconnect()
+      }
+    }
+    const panels = arms.map(measure)
+    const clock = setInterval(() => {
+      const elapsed = Math.min(duration, performance.now() - start)
+      for (const update of panels) update(elapsed)
+      timer.textContent =
+        (elapsed / 1000).toFixed(1) +
+        ' / 600 s' +
+        (elapsed === duration ? ' · Frozen' : '') +
+        (hidden ? ' · Tab was hidden' : '')
+      if (elapsed === duration) clearInterval(clock)
+    }, 1000)
+  </script>
+</html>

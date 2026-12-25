@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" />
+  <title>Artbot · Seeded studies</title>
+  <style>
+    body {
+      margin: 0;
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 2px;
+      background: #e8e6dd;
+    }
+    svg {
+      width: 100%;
+      display: block;
+      aspect-ratio: 1.6;
+      background: #faf8f1;
+    }
+    figure {
+      margin: 0;
+      position: relative;
+    }
+    figcaption {
+      position: absolute;
+      bottom: 10px;
+      left: 14px;
+      font: italic 15px Georgia;
+    }
+  </style>
+  <script type="module">
+    import { Performance } from '../src/art/performance.ts'
+    import { createRenderer } from '../src/art/renderer.ts'
+    const engine = new Performance(1298)
+    // Advance past the opening of each study, using the same engine as the live view.
+    for (let i = 1; i <= 9; i++) {
+      const item = document.createElement('figure')
+      item.innerHTML = '<svg></svg><figcaption></figcaption>'
+      document.body.appendChild(item)
+      const renderer = createRenderer(item.querySelector('svg'))
+      while (engine.study.number !== i) engine.step(1 / 30)
+      for (let t = 0; t < 450; t++) engine.step(1 / 30)
+      const frame = engine.frame()
+      const draw = () => renderer.render(frame)
+      new ResizeObserver(draw).observe(item)
+      draw()
+      item.querySelector('figcaption').textContent = i + ' · ' + engine.study.title
+    }
+  </script>
+</html>

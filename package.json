@@ -1,20 +1,32 @@
 {
   "name": "artbot",
-  "version": "0.1.0",
   "private": true,
-  "homepage": "http://www.brandonsstewart.com/artbot",
-  "dependencies": {
-    "gh-pages": "^1.1.0",
-    "react": "^16.2.0",
-    "react-dom": "^16.2.0",
-    "react-scripts": "1.0.17"
-  },
+  "version": "1.0.0",
+  "type": "module",
   "scripts": {
-    "predeploy": "npm run build",
-    "deploy": "gh-pages -b master -d build",
-    "start": "react-scripts start",
-    "build": "react-scripts build",
-    "test": "react-scripts test --env=jsdom",
-    "eject": "react-scripts eject"
+    "start": "vite",
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "postbuild": "node tools/notices.mjs",
+    "preview": "vite preview",
+    "test": "vitest run",
+    "review": "node tools/needle-pilot.mjs review"
+  },
+  "dependencies": {
+    "cactus-needle": "0.3.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "@fontsource-variable/dm-sans": "^5.2.0",
+    "@fontsource/ibm-plex-mono": "^5.2.0",
+    "@fontsource/instrument-serif": "^5.2.0"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "@vitejs/plugin-react": "6.4.0",
+    "typescript": "5.9.3",
+    "vite": "8.4.6",
+    "vitest": "5.1.2"
   }
 }
