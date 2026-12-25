@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { Transition } from '../learning'
 import { contour, contours } from './geometry'
-import { observe, Performance, summarize, type Frame } from './performance'
+import { observe, Performance, rememberStudy, summarize, type Frame } from './performance'
 
 const tick = 0.05
 
@@ -169,6 +169,56 @@ describe('live decisions', () => {
 })
 
 describe('changing compositions', () => {
+  it('opens across the full set of geometries and palettes', () => {
+    const openings = Array.from({ length: 100 }, (_, seed) => new Performance(seed).frame())
+    expect(new Set(openings.map((frame) => frame.shape.fold))).toEqual(new Set([-1, 0, 1]))
+    expect(new Set(openings.map((frame) => frame.colors.join()))).toHaveLength(6)
+  })
+
+  it('avoids the last style on return even when the same seed is drawn', () => {
+    const data = new Map<string, string>()
+    const storage = {
+      getItem: (key: string) => data.get(key) ?? null,
+      setItem: (key: string, value: string) => { data.set(key, value) },
+    }
+    let last = new Performance(42, storage)
+    for (let i = 0; i < 30; i++) {
+      rememberStudy(last.study, storage)
+      const next = new Performance(42, storage)
+      expect(next.study.number).toBe(1)
+      expect(next.study.title).not.toBe(last.study.title)
+      expect(next.frame().shape.fold).not.toBe(last.frame().shape.fold)
+      expect(next.study.colors).not.toEqual(last.study.colors)
+      last = next
+    }
+    expect([...data.keys()]).toEqual(['artbot.lastStudy'])
+  })
+
+  it('starts a complete new drawing without carrying over an interruption or losing learning', () => {
+    const current = new Performance(138)
+    until(current, () => !!current.transition, 100)
+    current.surprise()
+    const next = new Performance(252, undefined, current)
+    expect(next.learner).toBe(current.learner)
+    expect(next.study.number).toBe(current.study.number + 1)
+    expect(next.study.fold).not.toBe(current.study.fold)
+    expect(next.study.colors).not.toEqual(current.study.colors)
+    expect(next.transition).toBeUndefined()
+    expect(next.request).toBeUndefined()
+    expect(next.frame()).toMatchObject({ growth: 1, opacity: 1, mark: undefined, ripple: undefined })
+    expect(path(next.frame()).length).toBeGreaterThan(0)
+  })
+
+  it('draws when style history is unreadable or storage is blocked', () => {
+    const blocked = () => { throw new Error('storage denied') }
+    for (const getItem of [blocked, () => '{', () => '{"fold":null}']) {
+      const storage = { getItem, setItem: blocked }
+      const art = new Performance(6, storage)
+      rememberStudy(art.study, storage)
+      expect(art.frame()).toEqual(new Performance(6).frame())
+    }
+  })
+
   it.each<Transition>(['carry', 'transform', 'fresh'])('completes %s before learning', (kind) => {
     const art = new Performance(18)
     const initial = art.study
@@ -192,7 +242,7 @@ describe('changing compositions', () => {
     expect(art.frame().opacity).toBe(1)
     expect(art.frame().growth).toBe(1)
     expect(art.frame().colors).toEqual(next.colors)
-    expect(art.frame().shape.fold).not.toBe(0)
+    expect(art.frame().shape.fold).not.toBe(initial.fold)
     expect(next.colors).not.toEqual(initial.colors)
     until(art, () => !!art.gesture)
   })

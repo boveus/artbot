@@ -1,22 +1,26 @@
-import { useEffect, useRef, useState, type ReactNode, type PointerEvent } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type PointerEvent } from 'react'
 import { createRoot } from 'react-dom/client'
 import '@fontsource-variable/dm-sans/wght.css'
 import '@fontsource/ibm-plex-mono/latin-400.css'
 import '@fontsource/instrument-serif/latin-400-italic.css'
 import './style.css'
 import { createRenderer, download, snapshot } from './art/renderer'
-import { intentions, Performance } from './art/performance'
+import { intentions, Performance, rememberStudy } from './art/performance'
 
 type Advisor = ReturnType<typeof import('./needle').createAdvisor>
 type ModelState = 'off' | 'loading' | 'ready' | 'failed'
 
-function createPerformance() {
-  const seed = crypto.getRandomValues(new Uint32Array(1))[0]
+function browserStorage() {
   try {
-    return new Performance(seed, window.localStorage)
+    return window.localStorage
   } catch {
-    return new Performance(seed)
+    return undefined
   }
+}
+
+const storage = browserStorage()
+function createPerformance(previous?: Performance) {
+  return new Performance(crypto.getRandomValues(new Uint32Array(1))[0], storage, previous)
 }
 
 const format = (n: number) => String(n).padStart(2, '0')
@@ -39,7 +43,7 @@ function Icon({ children }: { children: ReactNode }) {
 }
 
 function App() {
-  const [engine] = useState(createPerformance)
+  const [engine, setEngine] = useState(createPerformance)
   const [paused, setPaused] = useState(false)
   const [full, setFull] = useState(false)
   const [study, setStudy] = useState(engine.study)
@@ -60,8 +64,13 @@ function App() {
   const stopped = paused || about || !!save
 
   useEffect(() => {
+    if (storage) rememberStudy(study, storage)
+  }, [study])
+
+  useLayoutEffect(() => {
     const renderer = createRenderer(host.current!)
     painter.current = renderer
+    renderer.render(engine.frame())
     const query = matchMedia('(prefers-reduced-motion: reduce)')
     const change = () => setGentle(query.matches)
     query.addEventListener('change', change)
@@ -98,9 +107,8 @@ function App() {
       clearTimeout(timer)
       advisor.current?.dispose()
       advisor.current = null
-      engine.invalidate()
     }
-  }, [needle, engine])
+  }, [needle])
 
   useEffect(() => {
     if (stopped) {
@@ -108,6 +116,7 @@ function App() {
       engine.learner.save()
       return
     }
+    let active = true
     let last = 0,
       animation = 0,
       saved = engine.learned,
@@ -144,7 +153,7 @@ function App() {
       if (worker && pending && pending.revision !== requested) {
         requested = pending.revision
         void worker.suggest(pending.text, intentions).then((goal) => {
-          if (advisor.current !== worker) return
+          if (!active || advisor.current !== worker) return
           if (goal) {
             engine.advise(pending.revision, goal)
             setModel('ready')
@@ -163,6 +172,7 @@ function App() {
     visibility()
     document.addEventListener('visibilitychange', visibility)
     return () => {
+      active = false
       cancelAnimationFrame(animation)
       document.removeEventListener('visibilitychange', visibility)
     }
@@ -183,6 +193,18 @@ function App() {
     engine.surprise()
     if (paused) painter.current?.render(engine.frame())
   }
+
+  function newSeed() {
+    const next = createPerformance(engine)
+    elapsed.current = 0
+    setTime(0)
+    setEngine(next)
+    setStudy(next.study)
+    setCaption('')
+    setNotice('')
+    setSave(undefined)
+  }
+
   async function toggleFull() {
     try {
       if (document.fullscreenElement) await document.exitFullscreen()
@@ -207,6 +229,7 @@ function App() {
         setPaused((p) => !p)
       }
       if (e.key === '?') surprise()
+      if (e.key.toLowerCase() === 'n') newSeed()
       if (e.key.toLowerCase() === 'f') void toggleFull()
     }
     const dismiss = (e: Event) => {
@@ -247,7 +270,7 @@ function App() {
         ref={host}
         className="drawing"
         role="img"
-        aria-label="Live generative art. Moving fans of fine contours respond to your touch."
+        aria-label="Live generative art. Moving contours respond to your touch."
         onPointerMove={touch}
         onPointerDown={touch}
         onPointerCancel={() => engine.release()}
@@ -303,6 +326,11 @@ function App() {
               ) : (
                 <path fill="currentColor" stroke="none" d="M5.8 5h4.1v14H5.8zM14.1 5h4.1v14h-4.1z" />
               )}
+            </Icon>
+          </button>
+          <button className="control" aria-label="New seed" data-tip="New seed (N)" onClick={newSeed}>
+            <Icon>
+              <path d="M3 6h2.5c5.8 0 7.2 12 13 12H21m-3-3 3 3-3 3M3 18h2.5c2 0 3.4-1.4 4.7-3.2M14 9.2C15.3 7.4 16.6 6 18.5 6H21m-3-3 3 3-3 3" />
             </Icon>
           </button>
           <button
@@ -369,7 +397,7 @@ function App() {
           </p>
           <p>
             Move your pointer or touch a curve to bend it. Press <strong>?</strong> to add a surprise.
-            Artbot decides what to keep.
+            Use the shuffle button or press <strong>N</strong> to start a new drawing.
           </p>
           <div className="options">
             <label>

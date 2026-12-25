@@ -26,23 +26,23 @@ export type Mark = Point & { age: number; type: 'orb' | 'line' | 'triangle' | 's
 export const TAU = Math.PI * 2
 export const { sin, cos } = Math
 
-export function createShape(random: () => number, first = false): Shape {
+export function createShape(random: () => number, fold: number): Shape {
   const make = (i: number): Fan => ({
     reach: 398 + random() * 60,
-    breadth: (first ? 135 : 102) + random() * (first ? 28 : 90),
+    breadth: 102 + random() * 90,
     angle: -0.24 + random() * 0.28,
-    spread: (first ? 0.82 : 0.54) + random() * (first ? 0.3 : 0.92),
-    curl: (first ? 0.67 : 0.15) + random() * (first ? 0.45 : 1.35),
+    spread: 0.54 + random() * 0.92,
+    curl: 0.15 + random() * 1.35,
     phase: random() * TAU,
-    wave: (first ? 1 : 0.6) + random() * (first ? 0.2 : 1.2) + i * 0.07,
+    wave: 0.6 + random() * 1.2 + i * 0.07,
   })
   return {
     fans: [make(0), make(1)],
-    gap: first ? 12 : random() * 88 - 26,
+    gap: random() * 88 - 26,
     rise: random() * 43 - 21,
-    tilt: first ? -0.1 : random() * 0.36 - 0.18,
-    detail: first ? 1 : 0.75 + random() * 0.3,
-    fold: 0,
+    tilt: random() * 0.36 - 0.18,
+    detail: 0.75 + random() * 0.3,
+    fold,
   }
 }
 
@@ -174,7 +174,9 @@ export function contours(
     const points = contour(shape, side, n / (count - 1), time, ripple)
     if (progress < 1) {
       const sign = side ? 1 : -1
-      const open = ease((progress - 0.035) / 0.87)
+      // Ribbons and rosettes reveal their silhouettes from the first strokes.
+      // Fans keep the original two circles unfolding into broad curves.
+      const open = lerp(Math.abs(shape.fold) * 0.78, 1, ease((progress - 0.035) / 0.87))
       const radius = (107 + n * 0.44) * ease(progress * 14)
       for (let i = 0; i < points.length; i++) {
         points[i][0] = lerp(sign * (145 + circle[i][0] * radius), points[i][0], open)

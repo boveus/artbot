@@ -20,6 +20,7 @@ Open the `/artbot/` URL printed by Vite, usually [http://localhost:5173/artbot/]
 | Control | What happens |
 | --- | --- |
 | Move the pointer over a curve or touch it | Nearby lines bend. Artbot may echo the bend elsewhere. |
+| Press N or choose the shuffle button | Start a new drawing with a different geometry and palette. Pause and learning carry over. |
 | Press `?` or use the mystery button | A surprise mark appears. |
 | Press Space or use Play / Pause | Pause or resume. Space activates a focused button. |
 | Choose **Save artwork** | Freeze the frame and download a still SVG or a PNG with a 3,200-pixel long edge. |
@@ -34,7 +35,7 @@ The [performance engine](src/art/performance.ts) measures gaps, overlap, motion 
 
 At the end of a study, Artbot chooses whether to keep a mark, transform the drawing or start fresh. Occasionally it picks a caption from a set of observations written for the gesture or transition it just completed.
 
-Artbot saves numeric preferences under `artbot.personality` in this browser’s local storage. The drawing and pointer coordinates stay out of that profile. If storage is blocked, learning lasts for the visit. Another browser starts with the original preferences.
+Artbot saves numeric preferences under `artbot.personality` in this browser’s local storage. It also remembers the most recent shape family, palette and title as three numbers under `artbot.lastStudy` so they change on the next visit. The seed, drawing and pointer coordinates stay in memory. If storage is blocked, Artbot still draws a random opening and learning lasts for the visit.
 
 ### Optional Needle 3 experiment
 

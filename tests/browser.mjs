@@ -41,10 +41,11 @@ async function check(base, mobile) {
   await drawing.waitFor()
   assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
   const paths = drawing.locator('path[stroke]')
-  await page.waitForFunction(() => {
+  const drawn = () => page.waitForFunction(() => {
     const paths = document.querySelectorAll('svg.drawing path[stroke]')
     return paths.length === 2 && [...paths].every((p) => p.getAttribute('d')?.split('M').length > 5)
   })
+  await drawn()
   const contour = paths.first()
   const moved = (before) => page.waitForFunction(
     (d) => document.querySelector('svg.drawing path[stroke]').getAttribute('d') !== d, before,
@@ -55,19 +56,40 @@ async function check(base, mobile) {
   await press('Pause')
   await button('Play').waitFor()
   // Compare actual geometry across multiple repaint opportunities.
-  assert(await contour.evaluate(async (path) => {
+  const checkPaused = async () => assert(await contour.evaluate(async (path) => {
     const frame = () => new Promise(requestAnimationFrame)
     await frame()
     const d = path.getAttribute('d')
     for (let i = 0; i < 6; i++) await frame()
     return d === path.getAttribute('d')
   }), 'The artwork kept moving after Pause')
+  await checkPaused()
 
   const mark = drawing.locator('path[transform][d]')
+  const palette = () => paths.evaluateAll((nodes) => nodes.map((path) => path.getAttribute('stroke')))
+  const title = page.locator('.credit h1')
+  const study = page.locator('.credit .number')
+  async function newSeed(expected) {
+    const oldTitle = await title.textContent()
+    const oldColors = await palette()
+    const oldShape = await contour.getAttribute('d')
+    if (mobile) await press('New seed')
+    else await page.keyboard.press('n')
+    await study.filter({ hasText: expected }).waitFor()
+    await drawn()
+    assert.notEqual(await title.textContent(), oldTitle)
+    assert.notDeepEqual(await palette(), oldColors)
+    assert(await contour.getAttribute('d') !== oldShape, 'New seed kept the old geometry')
+    assert.equal(await mark.count(), 0)
+  }
+  assert.equal(await study.textContent(), 'Study 001')
   assert.equal(await mark.count(), 0)
   if (mobile) await press('Introduce a surprise')
   else await page.keyboard.press('?')
   await mark.waitFor()
+  await newSeed('Study 002')
+  await button('Play').waitFor()
+  await checkPaused()
   await press('About Artbot')
   const about = page.getByRole('dialog')
   await about.waitFor()
@@ -78,6 +100,13 @@ async function check(base, mobile) {
   const paused = await contour.getAttribute('d')
   await press('Play')
   await moved(paused)
+  await newSeed('Study 003')
+  await button('Pause').waitFor()
+  await moved(await contour.getAttribute('d'))
+  const lastColors = await palette()
+  await page.reload()
+  await drawn()
+  assert.notDeepEqual(await palette(), lastColors, 'Reload repeated the last manual palette')
   assert.equal(new URL(page.url()).hash, url.hash)
   await page.close()
 }

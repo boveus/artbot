@@ -270,7 +270,7 @@ h1 {
   left: 50%;
   bottom: 14px;
   transform: translateX(-50%);
-  width: calc(100% - 530px);
+  width: calc(100% - 600px);
   text-align: center;
 }
 .words em {
@@ -464,7 +464,7 @@ section p {
     font-size: 19px;
   }
   .tools {
-    gap: 12px;
+    gap: clamp(6px, 2.6vw, 12px);
     justify-content: center;
   }
   .control {
@@ -495,7 +495,7 @@ section p {
   }
   .words {
     bottom: 5px;
-    width: calc(100% - 430px);
+    width: calc(100% - 520px);
   }
   .words em {
     font-size: 17px;

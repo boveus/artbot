@@ -39,7 +39,48 @@ const titles = [
 ]
 export const intentions: Intention[] = ['hold', 'echo', 'open', 'break']
 
-export type Study = { number: number; title: string; colors: string[] }
+export type Study = { number: number; title: string; colors: string[]; fold: number }
+type Store = Pick<Storage, 'getItem' | 'setItem'>
+const lastStudyKey = 'artbot.lastStudy'
+
+// Remember only style choices, never a seed, drawing or pointer position.
+export function rememberStudy(study: Study, storage: Store) {
+  try {
+    const style = {
+      fold: study.fold,
+      palette: palettes.indexOf(study.colors),
+      title: titles.indexOf(study.title),
+    }
+    storage.setItem(lastStudyKey, JSON.stringify(style))
+  } catch {
+    // A new seed can still avoid the current study in memory.
+  }
+}
+
+function lastStudy(storage?: Store) {
+  try {
+    const saved = JSON.parse(storage?.getItem(lastStudyKey) ?? 'null')
+    if (Number.isInteger(saved?.fold) && Number.isInteger(saved.palette) && Number.isInteger(saved.title)) {
+      return { fold: saved.fold, colors: palettes[saved.palette], title: titles[saved.title] }
+    }
+  } catch {
+    // An unreadable history leaves all starting styles available.
+  }
+}
+
+function chooseStudy(random: () => number, number: number, previous?: Omit<Study, 'number'>): Study {
+  function pick<T>(options: T[], avoid?: T): T {
+    const choices = options.filter((value) => value !== avoid)
+    return choices[Math.floor(random() * choices.length)]
+  }
+  return {
+    number,
+    title: pick(titles, previous?.title),
+    colors: pick(palettes, previous?.colors),
+    fold: pick([-1, 0, 1], previous?.fold),
+  }
+}
+
 export type Frame = {
   shape: Shape
   time: number
@@ -225,16 +266,13 @@ export class Performance {
   private lastText = ''
   private captionRandom: () => number
 
-  constructor(seed: number, storage?: Pick<Storage, 'getItem' | 'setItem'>) {
+  constructor(seed: number, storage?: Store, previous?: Performance) {
     this.random = randomSequence(seed)
     this.captionRandom = randomSequence(seed ^ 2398)
-    this.learner = new Learner(randomSequence(seed ^ 8342472), storage)
-    this.shape = this.target = createShape(this.random, true)
-    this.study = {
-      number: 1,
-      title: titles[Math.floor(this.random() * titles.length)],
-      colors: palettes[0],
-    }
+    this.learner = previous?.learner ?? new Learner(randomSequence(seed ^ 8342472), storage)
+    const prior = previous?.study ?? lastStudy(storage)
+    this.study = chooseStudy(this.random, (previous?.study.number ?? 0) + 1, prior)
+    this.shape = this.target = createShape(this.random, this.study.fold)
     this.nextStudy = 56 + this.random() * 28
   }
 
@@ -354,21 +392,12 @@ export class Performance {
     this.bend = undefined
     let kind = this.learner.chooseTransition(before)
     if (kind === 'fresh' && this.lastTransition === kind) kind = 'carry'
-    const number = this.study.number + 1
-    const possible = titles.filter((t) => t !== this.study.title)
-    const inks = palettes.filter((colors) => colors !== this.study.colors)
-    const next: Study = {
-      number,
-      title: possible[Math.floor(this.random() * possible.length)],
-      colors: inks[Math.floor(this.random() * inks.length)],
-    }
+    const next = chooseStudy(this.random, this.study.number + 1, this.study)
     this.transition = { kind, next, at: this.time, before, keeper: satelliteAt(this.angleTime) }
     if (kind !== 'transform') this.mark = undefined
     this.lastTransition = kind
     this.shape = this.target
-    this.target = createShape(this.random)
-    const folds = [-1, 0, 1].filter((fold) => fold !== this.shape.fold)
-    this.target.fold = folds[Math.floor(this.random() * folds.length)]
+    this.target = createShape(this.random, next.fold)
     this.invalidate()
   }
 
