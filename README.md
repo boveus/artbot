@@ -1,6 +1,6 @@
 # Artbot
 
-[Watch the live performance](https://boveus.github.io/artbot/)
+[Watch the live performance](https://brandonsstewart.com/artbot/) · [Direct GitHub Pages build](https://boveus.github.io/artbot/)
 
 Artbot is Brandon Stewart’s experiment in autonomous drawing. Each visit starts a new SVG performance as fans of fine lines fold into ribbons and open into rosettes. Watch the black dot when a study ends. Artbot sometimes keeps it as the first mark of the next drawing.
 
@@ -52,6 +52,8 @@ npm run preview
 
 The build checks TypeScript and writes the site and third-party notices to `dist/`. Preview the result at the `/artbot/` URL printed by Vite.
 
+After building, run `npx playwright install chromium` and `npm run test:browser` to check the animation, controls and asset paths at desktop and phone sizes. Set `BASE_URL=https://brandonsstewart.com/artbot/` to check the deployed site instead.
+
 Run `npm run review` to compare the learner with and without Needle. The [review tool](tools/needle-pilot.mjs) downloads the model if needed and generates 12 pairs of 45-second studies with matching starting conditions. Each run reshuffles the sides and replaces the previous review.
 
 Open `review/index.html` in a browser. Pick A, B or Tie for each performance. After all twelve votes, the player reveals the totals and labels each side. Scores stay in the tab until you reload or close it. Check `review/key.json` to inspect the decisions.
@@ -64,4 +66,10 @@ Open `review/index.html` in a browser. Pick A, B or Tie for each performance. Af
 
 The [2018 React source](https://github.com/boveus/artbot/tree/6f935fb) lives in the history of `development`. The [2018 Pages snapshot](https://github.com/boveus/artbot/tree/9c4570a) contains the original static build and roadmap. The [archive](archive/) preserves the original favicon and `frank.png`.
 
-The editable project lives on `artbot-live`. GitHub Pages serves the static build from the root of `master`. After testing, publish the contents of `dist/` in a new commit on the publishing branch, preserving its README and `.nojekyll`. Keep the `/artbot/` base path and the [replacement worker](public/service-worker.js) at `/artbot/service-worker.js` through release and rollback.
+Source lives on `master`. Pushing a commit does not publish it.
+
+1. Open [Publish Artbot](https://github.com/boveus/artbot/actions/workflows/pages.yml), choose **Run workflow** and select `master`.
+2. The workflow installs locked dependencies, tests the project, builds it and runs the browser checks. It deploys only `dist/` to [GitHub Pages](https://boveus.github.io/artbot/) and checks the live files against the tested build.
+3. The [photography site's workflow](https://github.com/boveus/blog/actions/workflows/deploy.yml) checks for successful manual releases every 15 minutes. It rebuilds the exact released commit under `/artbot/`. Check [the deployed versions](https://brandonsstewart.com/site-releases.json) for the run number and commit.
+
+To roll back, revert the change on `master` and run **Publish Artbot** again. Keep the `/artbot/` base and [replacement worker](public/service-worker.js) through release and rollback.

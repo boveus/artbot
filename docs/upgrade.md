@@ -33,8 +33,8 @@ Type each command in the server terminal and press Enter. The terminal logs requ
 
 The [2018 worker](https://github.com/boveus/artbot/blob/9c4570a/service-worker.js) serves a cached index on navigation. The [replacement](../public/service-worker.js) must remain available at `/artbot/service-worker.js`, including during rollback, so dormant browsers can update when they return. It activates immediately, removes only the old Artbot cache for its scope, unregisters itself and leaves current tabs alone. It has no fetch handler. The new app has no dependency on an offline cache. See the [service worker retirement guidance](https://developer.chrome.com/docs/workbox/remove-buggy-service-workers).
 
-## If a public release is approved
+## Production releases
 
-Record the [Pages publishing source](https://docs.github.com/en/pages/getting-started-with-github-pages/configuring-a-publishing-source-for-your-github-pages-site), its settings and the exact published snapshot before releasing. Use the tested contents of `dist/` at the existing `/artbot/` path. Check fresh and returning visits again. This local server disables HTTP caching to isolate worker behavior, so it cannot reproduce the host’s cache timing.
+Record the current [deployed versions](https://brandonsstewart.com/site-releases.json) before following the [manual release steps](../README.md#project-history-and-publishing). Check fresh and returning visits on both hosts. This local server disables HTTP caching to isolate worker behavior, so it cannot reproduce the host’s cache timing.
 
-If the release fails, restore the previous published files through the same publishing process, retaining the replacement `service-worker.js` at the site root. Verify the old controls load and the worker no longer serves a cached page. Leave browser storage intact. Rehearse the corrected build before releasing again.
+If a published change needs to be rolled back, revert it in Artbot and run a new manual release. Verify the previous controls load and the replacement worker is still available at `/artbot/service-worker.js`. Leave browser storage intact.

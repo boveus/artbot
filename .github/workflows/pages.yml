@@ -1,0 +1,78 @@
+name: Publish Artbot
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: github-pages
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    outputs:
+      files: ${{ steps.digest.outputs.files }}
+    steps:
+      - name: Require the default branch
+        run: test "$GITHUB_REF" = refs/heads/master
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:browser
+      - name: Record the tested files
+        id: digest
+        working-directory: dist
+        run: |
+          echo 'files<<EOF' >> "$GITHUB_OUTPUT"
+          sha256sum index.html mark.svg service-worker.js third-party-notices.txt assets/* >> "$GITHUB_OUTPUT"
+          echo 'EOF' >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        with:
+          path: dist
+
+  publish:
+    needs: check
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+      contents: read
+    outputs:
+      site: ${{ steps.deployment.outputs.page_url }}
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
+      - id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
+
+  verify:
+    needs: [check, publish]
+    runs-on: ubuntu-latest
+    permissions: {}
+    steps:
+      - name: Compare live files with the tested build
+        env:
+          SITE_URL: ${{ needs.publish.outputs.site }}
+          FILES: ${{ needs.check.outputs.files }}
+        run: |
+          test "${SITE_URL%/}" = "https://boveus.github.io/artbot"
+          test -n "$FILES"
+          while read -r digest file; do
+            url="${SITE_URL%/}/${file#index.html}?release=$GITHUB_SHA"
+            curl --fail --silent --show-error --retry 4 --retry-all-errors --retry-delay 5 "$url" -o live
+            echo "$digest  live" | sha256sum --check
+            echo "Verified $file"
+          done <<< "$FILES"

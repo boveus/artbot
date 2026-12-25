@@ -10,21 +10,23 @@
     "postbuild": "node tools/notices.mjs",
     "preview": "vite preview",
     "test": "vitest run",
-    "review": "node tools/needle-pilot.mjs review"
+    "review": "node tools/needle-pilot.mjs review",
+    "test:browser": "node tests/browser.mjs"
   },
   "dependencies": {
-    "cactus-needle": "0.3.0",
-    "react": "19.3.1",
-    "react-dom": "19.3.1",
     "@fontsource-variable/dm-sans": "^5.2.0",
     "@fontsource/ibm-plex-mono": "^5.2.0",
-    "@fontsource/instrument-serif": "^5.2.0"
+    "@fontsource/instrument-serif": "^5.2.0",
+    "cactus-needle": "0.3.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
   },
   "devDependencies": {
     "@types/node": "^24.0.0",
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
     "@vitejs/plugin-react": "6.4.0",
+    "playwright": "1.66.1",
     "typescript": "5.9.3",
     "vite": "8.4.6",
     "vitest": "5.1.2"
