@@ -1,16 +1,76 @@
 # Artbot
 
-[Watch Artbot draw](https://boveus.github.io/artbot/)
+[Watch the live performance](https://brandonsstewart.com/artbot/) · [Direct GitHub Pages build](https://boveus.github.io/artbot/)
 
-Artbot is Brandon Stewart’s experiment in autonomous drawing. Two circles unfold into fans of fine lines. The artist learns from each gesture and carries its preferences into the next visit in the same browser.
+Artbot is Brandon Stewart’s experiment in autonomous drawing. Each visit starts a new SVG performance as fans of fine lines fold into ribbons and open into rosettes. Watch the black dot when a study ends. Artbot sometimes keeps it as the first mark of the next drawing.
 
-Move your pointer or touch a curve to bend it. Press **?** for a surprise, **Space** to pause, or **F** for fullscreen. Save any frame as an SVG or PNG. Open **About** to try the optional Needle 3 model on your device.
+## Run locally
 
-## Working on Artbot
+Use [Node.js 24](.nvmrc). Installation, tests, build and preview passed with Node.js 24.24 and npm 11.12.1.
 
-This branch contains the static files for GitHub Pages. The [editable project and setup guide](https://github.com/boveus/artbot/tree/artbot-live) live on `artbot-live`.
+```sh
+npm ci
+npm run dev
+```
 
-- [Source for this release](https://github.com/boveus/artbot/tree/8aeabccd27f0498211a7e7a85e6c692f3bd1cb15)
-- [Model comparison and performance checks](https://github.com/boveus/artbot/blob/artbot-live/docs/verification.md)
-- [Upgrade and rollback instructions](https://github.com/boveus/artbot/blob/artbot-live/docs/upgrade.md)
-- [Original 2018 project and roadmap](https://github.com/boveus/artbot/blob/9c4570a76f0e6f474b4ddd38bab6540e125f49d1/README.md)
+Open the `/artbot/` URL printed by Vite, usually [http://localhost:5173/artbot/](http://localhost:5173/artbot/). The drawing starts on its own.
+
+## Influence the drawing
+
+| Control | What happens |
+| --- | --- |
+| Move the pointer over a curve or touch it | Nearby lines bend. Artbot may echo the bend elsewhere. |
+| Press N or choose the shuffle button | Start a new drawing with a different geometry and palette. Pause and learning carry over. |
+| Press `?` or use the mystery button | A surprise mark appears. |
+| Press Space or use Play / Pause | Pause or resume. Space activates a focused button. |
+| Choose **Save artwork** | Freeze the frame and download a still SVG or a PNG with a 3,200-pixel long edge. |
+| Press `F` or use Fullscreen | Toggle the immersive view. |
+| Open **About** | Try Needle 3 or adjust **Gentler motion**. It defaults to your system’s reduced motion preference. |
+
+Press Escape to dismiss a panel or leave fullscreen.
+
+## What Artbot learns
+
+The [performance engine](src/art/performance.ts) measures gaps, overlap, motion and repetition. The [local learner](src/learning/index.ts) chooses an intention and tries a gesture. If turning helps two forms pass close together without touching, Artbot may favor that move in similar scenes.
+
+At the end of a study, Artbot chooses whether to keep a mark, transform the drawing or start fresh. Occasionally it picks a caption from a set of observations written for the gesture or transition it just completed.
+
+Artbot saves numeric preferences under `artbot.personality` in this browser’s local storage. It also remembers the most recent shape family, palette and title as three numbers under `artbot.lastStudy` so they change on the next visit. The seed, drawing and pointer coordinates stay in memory. If storage is blocked, Artbot still draws a random opening and learning lasts for the visit.
+
+### Optional Needle 3 experiment
+
+Enable **About → Try Needle 3** and close the panel to resume. The first use downloads about 35 MB of [model weights](https://huggingface.co/Cactus-Compute/needle3) from Hugging Face. The [advisor](src/needle/scene.ts) runs on your device. It compares a short description of the current scene with four examples and suggests a direction. Your artwork and scene descriptions stay in the browser.
+
+The learner keeps drawing while the model loads and chooses its own direction if a suggestion arrives late or the model fails.
+
+## Check a change
+
+```sh
+npm test
+npm run build
+npm run preview
+```
+
+The build checks TypeScript and writes the site and third-party notices to `dist/`. Preview the result at the `/artbot/` URL printed by Vite.
+
+After building, run `npx playwright install chromium` and `npm run test:browser` to check the animation, controls and asset paths at desktop and phone sizes. Set `BASE_URL=https://brandonsstewart.com/artbot/` to check the deployed site instead.
+
+Run `npm run review` to compare the learner with and without Needle. The [review tool](tools/needle-pilot.mjs) downloads the model if needed and generates 12 pairs of 45-second studies with matching starting conditions. Each run reshuffles the sides and replaces the previous review.
+
+Open `review/index.html` in a browser. Pick A, B or Tie for each performance. After all twelve votes, the player reveals the totals and labels each side. Scores stay in the tab until you reload or close it. Check `review/key.json` to inspect the decisions.
+
+- [Verification notes](docs/verification.md) describe what was tested and what remains open.
+- [Ten-minute simulations](docs/soak.md) cover drawing costs, memory and transitions.
+- [Upgrade and rollback rehearsal](docs/upgrade.md) covers the original service worker and returning visitors.
+
+## Project history and publishing
+
+The [2018 React source](https://github.com/boveus/artbot/tree/6f935fb) lives in the history of `development`. The [2018 Pages snapshot](https://github.com/boveus/artbot/tree/9c4570a) contains the original static build and roadmap. The [archive](archive/) preserves the original favicon and `frank.png`.
+
+Source lives on `master`. Pushing a commit does not publish it.
+
+1. Open [Publish Artbot](https://github.com/boveus/artbot/actions/workflows/pages.yml), choose **Run workflow** and select `master`.
+2. The workflow installs locked dependencies, tests the project, builds it and runs the browser checks. It deploys only `dist/` to [GitHub Pages](https://boveus.github.io/artbot/) and checks the live files against the tested build.
+3. The [photography site's workflow](https://github.com/boveus/blog/actions/workflows/deploy.yml) checks for successful manual releases every 15 minutes. It rebuilds the exact released commit under `/artbot/`. Check [the deployed versions](https://brandonsstewart.com/site-releases.json) for the run number and commit.
+
+To roll back, revert the change on `master` and run **Publish Artbot** again. Keep the `/artbot/` base and [replacement worker](public/service-worker.js) through release and rollback.
