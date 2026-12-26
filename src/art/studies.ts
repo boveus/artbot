@@ -1,26 +1,5 @@
 import { families, type Family } from './geometry'
-
-// Keep the original ink pairs first so earlier visitors retain their history.
-const inks = [
-  { name: 'Ultramarine & vermilion', colors: ['#113ac2', '#f13717'] },
-  { name: 'Teal & tangerine', colors: ['#007c82', '#ee5024'] },
-  { name: 'Violet & rose', colors: ['#48248d', '#de2852'] },
-  { name: 'Cobalt & ochre', colors: ['#143ba6', '#dc8114'] },
-  { name: 'Indigo & raspberry', colors: ['#1c359a', '#bd2752'] },
-  { name: 'Petrol & orchid', colors: ['#005e62', '#973c99'] },
-  { name: 'Charcoal & poppy', colors: ['#26232a', '#e74a22'] },
-  { name: 'Pine & gold', colors: ['#22493e', '#bd8421'] },
-  { name: 'Aubergine & copper', colors: ['#402354', '#d36a32'] },
-  { name: 'Navy & turquoise', colors: ['#172d52', '#199590'] },
-  { name: 'Carmine & slate', colors: ['#9c2938', '#262f39'] },
-  { name: 'Brick & saffron', colors: ['#c33322', '#d58c15'] },
-  { name: 'Iris & azure', colors: ['#3c1c94', '#2b84c0'] },
-  { name: 'Forest & leaf', colors: ['#253829', '#799638'] },
-  { name: 'Graphite & umber', colors: ['#303138', '#837258'] },
-  { name: 'Emerald & magenta', colors: ['#006452', '#d23c72'] },
-]
-export const palettes = inks.map((ink) => ink.colors)
-export const paletteNames = inks.map((ink) => ink.name)
+import { inks, type Palette } from './palettes'
 
 const titles: Record<Family, string[]> = {
   fan: ['Between Two Lines', 'A Change of Air', 'Quiet Friction'],
@@ -38,6 +17,27 @@ const titles: Record<Family, string[]> = {
   tiles: ['Sunlit Tiles', 'Pattern Language', 'Courtyard'],
   phyllotaxis: ['Seed Head', 'Spiral Season', 'The Golden Angle'],
   chimes: ['Intervals', 'Echo Chamber', 'Pendulum Music'],
+  canopy: ['The Forking Tree', 'The Orchard', 'Between Branches'],
+  sierpinski: ['Paper Wings', 'Split in Three', 'A Mountain of Air'],
+  nautilus: ['Chamber Music', 'Inner Ear', 'The Shell Collector'],
+  gasket: ['A World Within', 'Soap & Water', 'The Smaller Circle'],
+  dragon: ['Folded River', 'A Crooked Path', 'The Sixth Fold'],
+  harmonograph: ['Out of Phase', 'The Second Pendulum', 'A Trace of Sound'],
+  scallops: ['Rising Tide', 'Six Small Seas', 'Along the Breakwater'],
+  fronds: ['Understory', 'In the Fernery', 'A Wind Through Reeds'],
+  medusae: ['Glass Bells', 'Drifters', 'Below the Surface'],
+  vortex: ['The Eye', 'Inward Spiral', 'A Pull at the Edge'],
+  labyrinth: ['The Long Way Home', 'Crossroads', 'Hidden Routes'],
+  lens: ['The Looking Glass', 'Through Water', 'Checkmate'],
+  facets: ['Corner Light', 'Sunlit Steps', 'The Third Face'],
+  pleats: ['Paper Fans', 'Turning Point', 'Concertina'],
+  keys: ['A Silent Chord', 'The Interval', 'On the Radio'],
+  orrery: ['Small Hours', 'The Astronomer', 'Moving in Circles'],
+  pinwheels: ['Weather Vane', 'A Light Breeze', 'The Wind Farm'],
+  arcade: ['Keystone', 'Under the Bridge', 'A Doorway'],
+  totems: ['Balancing Act', 'Totem Garden', 'Stacks of Stones'],
+  helix: ['Two Strands', 'A Passing Wave', 'Chain Reaction'],
+  herringbone: ['Running Stitch', 'Twin Peaks', 'A Bolt of Cloth'],
 }
 
 export type Store = Pick<Storage, 'getItem' | 'setItem'>
@@ -45,12 +45,12 @@ type History = { families: Family[]; palettes: number[] }
 export type Study = {
   number: number
   title: string
-  colors: string[]
+  palette: Palette
   family: Family
   history: History
 }
 const lastStudyKey = 'artbot.lastStudy'
-const historyLimit = 11
+const historyLimit = 24
 
 export function rememberStudy(study: Study, storage: Store) {
   try {
@@ -61,15 +61,15 @@ export function rememberStudy(study: Study, storage: Store) {
 }
 
 function isPalette(value: number) {
-  return Number.isInteger(value) && value >= 0 && value < palettes.length
+  return Number.isInteger(value) && value >= 0 && value < inks.length
 }
 
 export function recolorStudy(study: Study, index: number): Study {
-  if (!isPalette(index) || study.colors === palettes[index]) return study
+  if (!isPalette(index) || study.palette === inks[index]) return study
   // Previewing several pairs still counts as a single study.
   return {
     ...study,
-    colors: palettes[index],
+    palette: inks[index],
     history: {
       ...study.history,
       palettes: [...study.history.palettes.slice(0, -1), index],
@@ -85,7 +85,7 @@ export function recentStudies(storage?: Store): History {
         families: saved.families
           .slice(-historyLimit)
           .filter((name: Family) => families.includes(name)),
-        palettes: saved.palettes.slice(-5).filter(isPalette),
+        palettes: saved.palettes.slice(-historyLimit).filter(isPalette),
       }
     }
     // Read the last single study saved by the original three-family release.
@@ -101,24 +101,28 @@ export function recentStudies(storage?: Store): History {
 
 const pairs: Family[] = ['fan', 'ribbon', 'rosette']
 export function chooseStudy(random: () => number, number: number, history: History): Study {
-  const inks = palettes.map((_, i) => i).filter((i) => !history.palettes.includes(i))
+  const lastPalette = inks[history.palettes.at(-1) ?? -1]
+  // Alternate color collections, even when two consecutive seeds are identical.
+  const availableInks = inks
+    .map((_, i) => i)
+    .filter((i) => !history.palettes.includes(i) && inks[i].collection !== lastPalette?.collection)
   const last = history.families.at(-1)
   const available = families.filter((family) => !history.families.includes(family))
   // The original three motifs share a paired layout. Space them apart, too.
   const choices =
     last && pairs.includes(last) ? available.filter((f) => !pairs.includes(f)) : available
   const titleRoll = random()
-  const palette = inks[Math.floor(random() * inks.length)]
+  const palette = availableInks[Math.floor(random() * availableInks.length)]
   const family = choices[Math.floor(random() * choices.length)]
   const names = titles[family]
   return {
     number,
     title: names[Math.floor(titleRoll * names.length)],
-    colors: palettes[palette],
+    palette: inks[palette],
     family,
     history: {
       families: [...history.families, family].slice(-historyLimit),
-      palettes: [...history.palettes, palette].slice(-5),
+      palettes: [...history.palettes, palette].slice(-historyLimit),
     },
   }
 }

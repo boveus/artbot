@@ -4,7 +4,9 @@
 
 Artbot is Brandon Stewart’s experiment in autonomous drawing. One visit might open with a flock in flight, another with a grid of turning tiles or a pair of interlocking towers. Watch the two inks when a study ends. Sometimes one keeps moving while the other disappears and returns in a new form.
 
-The artist draws from 15 families of geometry and 16 ink pairs. Each family has its own arrangement, movement and line weight. The drawings share a four-segment Bézier structure so a field of pendulums can turn into a spiral or a mountain range while it moves.
+Artbot can open with any of 36 shape families and 64 palettes. That gives it 2,304 combinations before it varies the movement and spacing. Six patterns also choose a separate motif for each ink. A ring of crescents and stars might become a field of lozenges and teardrops on another visit.
+
+The original Studio inks sit on warm white paper. Earth pairs natural tones with muted backgrounds, Pop uses bright colored paper and Night puts luminous inks on dark backgrounds. The paper travels with the inks when you save a drawing.
 
 ## Run locally
 
@@ -17,7 +19,7 @@ npm run dev
 
 Open the `/artbot/` URL printed by Vite, usually [http://localhost:5173/artbot/](http://localhost:5173/artbot/). The drawing starts on its own.
 
-To compare all 15 families, open [the study sheet](tools/studies.html) at `/artbot/tools/studies.html` on the development server. Add `?portrait&seed=42&time=12` to see a phone layout twelve seconds into a different set of openings.
+To compare all 36 families, open [the study sheet](tools/studies.html) at `/artbot/tools/studies.html` on the development server. Add `?portrait&seed=42&time=12` to see a phone layout twelve seconds into a different set of openings.
 
 ## Influence the drawing
 
@@ -25,7 +27,7 @@ To compare all 15 families, open [the study sheet](tools/studies.html) at `/artb
 | --- | --- |
 | Move the pointer over a curve or touch it | Nearby lines bend. Artbot may echo the bend elsewhere. |
 | Press N or choose the shuffle button | Start a new drawing with a different geometry and palette. Pause and learning carry over. |
-| Press `C` or choose the two-tone circle | Hold the frame still while you compare 16 ink pairs. Choose a pair to recolor the drawing. |
+| Press `C` or choose the two-tone circle | Browse four collections of 16 ink pairs while the drawing holds still. Choose a swatch to change both inks and the paper. |
 | Press Space or use Play / Pause | Pause or resume. Space activates a focused button. |
 | Choose **Save artwork** | Freeze the frame and download a still SVG or a PNG with a 3,200-pixel long edge. |
 | Press `F` or use Fullscreen | Toggle the immersive view. |
@@ -39,7 +41,7 @@ The [performance engine](src/art/performance.ts) measures gaps, overlap, motion 
 
 At the end of a study, Artbot chooses whether to keep one ink moving, transform the whole drawing or start fresh. Occasionally it picks a caption from a set of observations written for the gesture or transition it just completed.
 
-Artbot saves numeric preferences under `artbot.personality` in this browser’s local storage. Under `artbot.lastStudy` it keeps the last 11 family names and five palette numbers. It avoids these choices when you return, shuffle or let it move to the next study. The seed, drawing and pointer coordinates stay in memory. If storage is blocked, learning and history last for the visit.
+Artbot saves numeric preferences under `artbot.personality` in this browser’s local storage. Under `artbot.lastStudy` it keeps up to 24 recent family names and palette numbers. It avoids these choices and changes color collection when you return, shuffle or let it move to the next study. You can always choose a favorite swatch yourself. The seed, drawing and pointer coordinates stay in memory. If storage is blocked, learning and history last for the visit.
 
 ### Optional Needle 3 experiment
 

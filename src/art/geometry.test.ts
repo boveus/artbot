@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest'
 import { contour, contours, createShape, families, lineCount, lineStyle, morph } from './geometry'
 import { randomSequence } from './random'
 import { Performance, observe } from './performance'
-import { palettes, recentStudies } from './studies'
+import { inks } from './palettes'
+import { recentStudies } from './studies'
 
 const random = randomSequence(93054)
 const shapes = families.map((name) => createShape(random, name))
@@ -36,6 +37,29 @@ describe('the drawing repertoire', () => {
       return contours(shape, 0, 4, 51, 1)
     })
     expect(new Set(prints)).toHaveLength(families.length)
+  })
+
+  it('can print all 64 pairs of motifs in each of the six patterned layouts', () => {
+    for (const family of [
+      'orrery',
+      'pinwheels',
+      'arcade',
+      'totems',
+      'helix',
+      'herringbone',
+    ] as const) {
+      const shape = createShape(randomSequence(21), family)
+      const prints = new Set<string>()
+      for (let i = 0; i < 64; i++) {
+        shape.variant = (i + 0.5) / 64
+        const pair = [0, 1].map((side) => contour(shape, side, 0.5, 4))
+        expect(
+          pair.every((points) => points.length === 12 && points.flat().every(Number.isFinite)),
+        ).toBe(true)
+        prints.add(JSON.stringify(pair))
+      }
+      expect(prints.size).toBe(64)
+    }
   })
 
   it('can transform between all families, including very different line counts', () => {
@@ -72,7 +96,7 @@ describe('the drawing repertoire', () => {
     for (let i = 0; i < 80; i++) {
       const { study } = new Performance(i, storage)
       expect(['fan', 'ribbon', 'rosette']).not.toContain(study.family)
-      expect(study.colors).not.toEqual(palettes[2])
+      expect(study.palette).not.toBe(inks[2])
     }
   })
 })

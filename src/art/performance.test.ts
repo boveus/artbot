@@ -3,7 +3,9 @@ import type { Intention, Observation, Transition } from '../learning'
 import { contour, families } from './geometry'
 import { inkLayer } from './renderer'
 import { observe, Performance, summarize, type Frame } from './performance'
-import { palettes, rememberStudy } from './studies'
+import { inks } from './palettes'
+import { randomSequence } from './random'
+import { chooseStudy, rememberStudy } from './studies'
 
 const tick = 0.05
 
@@ -53,9 +55,9 @@ describe('live decisions', () => {
     until(art, () => !!art.request)
     const { study, request, learner } = art
     const original = art.frame()
-    for (const [index, colors] of palettes.entries()) {
+    for (const [index, { colors, paper, collection }] of inks.entries()) {
       art.setPalette(index)
-      expect(art.frame()).toEqual({ ...original, colors })
+      expect(art.frame()).toEqual({ ...original, colors, paper, dark: collection === 'Night' })
       expect(art.study).toMatchObject({
         number: study.number,
         title: study.title,
@@ -64,7 +66,9 @@ describe('live decisions', () => {
       expect(art.request).toBe(request)
       expect(art.learner).toBe(learner)
     }
-    expect(new Performance(77, undefined, art).study.colors).not.toEqual(art.study.colors)
+    expect(new Performance(77, undefined, art).study.palette.colors).not.toEqual(
+      art.study.palette.colors,
+    )
   })
 
   it('distinguishes a small overlap from a near miss', () => {
@@ -165,21 +169,31 @@ describe('live decisions', () => {
   it('ignores invalid palette choices', () => {
     const art = new Performance(11)
     const original = art.study
-    for (const invalid of [-1, palettes.length, 0.5, NaN]) art.setPalette(invalid)
+    for (const invalid of [-1, inks.length, 0.5, NaN]) art.setPalette(invalid)
     expect(art.study).toBe(original)
   })
 })
 
 describe('changing compositions', () => {
+  it('can open with every combination of family and palette', () => {
+    const combinations = new Set()
+    for (let i = 0; i < 10000; i++) {
+      const random = randomSequence(Math.imul(i, 2654435761))
+      const study = chooseStudy(random, 1, { families: [], palettes: [] })
+      combinations.add(study.family + ':' + study.palette.name)
+    }
+    expect(combinations.size).toBe(families.length * inks.length)
+  })
+
   it('opens across the full set of geometries and palettes', () => {
-    const openings = Array.from({ length: 256 }, (_, seed) =>
+    const openings = Array.from({ length: 1024 }, (_, seed) =>
       new Performance(Math.imul(seed, 2654435761)).frame(),
     )
     expect(new Set(openings.map((frame) => frame.shape.family))).toEqual(new Set(families))
-    expect(new Set(openings.map((frame) => frame.colors.join()))).toHaveLength(palettes.length)
+    expect(new Set(openings.map((frame) => frame.colors.join()))).toHaveLength(inks.length)
   })
 
-  it('gives twelve different compositions and six palettes in a row, even on repeated seeds', () => {
+  it('gives 25 different compositions and palettes in a row, even on repeated seeds', () => {
     const data = new Map<string, string>()
     const storage = {
       getItem: (key: string) => data.get(key) ?? null,
@@ -189,18 +203,19 @@ describe('changing compositions', () => {
     }
     let last = new Performance(42, storage)
     const familiesSeen = [last.study.family]
-    const inksSeen = [last.study.colors]
+    const inksSeen = [last.study.palette.colors]
     for (let i = 0; i < 60; i++) {
       rememberStudy(last.study, storage)
       const next = new Performance(42, storage)
       expect(next.study.number).toBe(1)
       expect(next.study.title).not.toBe(last.study.title)
       expect(next.frame().shape.family).not.toBe(last.frame().shape.family)
-      expect(next.study.colors).not.toEqual(last.study.colors)
-      expect(familiesSeen.slice(-11)).not.toContain(next.study.family)
-      expect(inksSeen.slice(-5)).not.toContainEqual(next.study.colors)
+      expect(next.study.palette.collection).not.toBe(last.study.palette.collection)
+      expect(next.study.palette.colors).not.toEqual(last.study.palette.colors)
+      expect(familiesSeen.slice(-24)).not.toContain(next.study.family)
+      expect(inksSeen.slice(-24)).not.toContainEqual(next.study.palette.colors)
       familiesSeen.push(next.study.family)
-      inksSeen.push(next.study.colors)
+      inksSeen.push(next.study.palette.colors)
       last = next
     }
     expect([...data.keys()]).toEqual(['artbot.lastStudy'])
@@ -214,7 +229,7 @@ describe('changing compositions', () => {
     expect(next.learner).toBe(current.learner)
     expect(next.study.number).toBe(current.study.number + 1)
     expect(next.study.family).not.toBe(current.study.family)
-    expect(next.study.colors).not.toEqual(current.study.colors)
+    expect(next.study.palette.colors).not.toEqual(current.study.palette.colors)
     expect(next.transition).toBeUndefined()
     expect(next.request).toBeUndefined()
     expect(next.frame()).toMatchObject({
@@ -263,9 +278,9 @@ describe('changing compositions', () => {
     expect(art.study.title).not.toBe(initial.title)
     expect(art.frame().opacity).toBe(1)
     expect(art.frame().growth).toBe(1)
-    expect(art.frame().colors).toEqual(next.colors)
+    expect(art.frame().colors).toEqual(next.palette.colors)
     expect(art.frame().shape.family).not.toBe(initial.family)
-    expect(next.colors).not.toEqual(initial.colors)
+    expect(next.palette.colors).not.toEqual(initial.palette.colors)
     until(art, () => !!art.gesture)
   })
 
@@ -275,10 +290,31 @@ describe('changing compositions', () => {
     art.step(1.5)
     const frame = art.frame()
     art.setPalette(3)
-    expect(art.frame()).toEqual({ ...frame, colors: palettes[3] })
+    expect(art.frame()).toEqual({
+      ...frame,
+      colors: inks[3].colors,
+      paper: inks[3].paper,
+      dark: false,
+    })
     until(art, () => !art.transition)
-    expect(art.frame().colors).toBe(palettes[3])
+    expect(art.frame().colors).toBe(inks[3].colors)
     expect(art.study.history.palettes.at(-1)).toBe(3)
+  })
+
+  it('carries the paper through a change of light and keeps it in sync with the ink', () => {
+    const art = new Performance(123)
+    art.setPalette(48)
+    const first = art.frame()
+    expect(first.dark).toBe(true)
+    until(art, () => !!art.transition, 100)
+    const { palette } = art.transition!.next
+    expect(palette.collection).not.toBe('Night')
+    art.step(3)
+    const mid = art.frame()
+    expect(mid.paper).toMatch(/^rgb\(/)
+    expect(mid.colors).not.toEqual(first.colors)
+    until(art, () => !art.transition)
+    expect(art.frame()).toMatchObject({ colors: palette.colors, paper: palette.paper, dark: false })
   })
 
   it('resists consecutive resets and skips a transition score interrupted by touch', () => {

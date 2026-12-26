@@ -6,7 +6,7 @@
     body {
       margin: 0;
       display: grid;
-      grid-template-columns: repeat(5, 1fr);
+      grid-template-columns: repeat(6, 1fr);
       gap: 2px;
       background: #e8e6dd;
     }
@@ -14,8 +14,9 @@
       width: 100%;
       display: block;
       aspect-ratio: 1.65;
-      background: #faf8f1;
+      background: var(--paper, #faf8f1);
     }
+    svg[data-dark] + figcaption {color: white}
     figure {
       margin: 0;
       position: relative;

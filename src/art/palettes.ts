@@ -1,0 +1,85 @@
+export const collections = ['Studio', 'Earth', 'Pop', 'Night'] as const
+type Collection = (typeof collections)[number]
+
+function ink(
+  collection: Collection,
+  name: string,
+  first: string,
+  second: string,
+  paper = '#faf8f1',
+) {
+  return { collection, name, colors: [first, second], paper }
+}
+
+// Palette numbers are stored in local history. Keep the original sixteen in order.
+export const inks = [
+  ink('Studio', 'Ultramarine & vermilion', '#113ac2', '#f13717'),
+  ink('Studio', 'Teal & tangerine', '#007c82', '#ee5024'),
+  ink('Studio', 'Violet & rose', '#48248d', '#de2852'),
+  ink('Studio', 'Cobalt & ochre', '#143ba6', '#dc8114'),
+  ink('Studio', 'Indigo & raspberry', '#1c359a', '#bd2752'),
+  ink('Studio', 'Petrol & orchid', '#005e62', '#973c99'),
+  ink('Studio', 'Charcoal & poppy', '#26232a', '#e74a22'),
+  ink('Studio', 'Pine & gold', '#22493e', '#bd8421'),
+  ink('Studio', 'Aubergine & copper', '#402354', '#d36a32'),
+  ink('Studio', 'Navy & turquoise', '#172d52', '#199590'),
+  ink('Studio', 'Carmine & slate', '#9c2938', '#262f39'),
+  ink('Studio', 'Brick & saffron', '#c33322', '#d58c15'),
+  ink('Studio', 'Iris & azure', '#3c1c94', '#2b84c0'),
+  ink('Studio', 'Forest & leaf', '#253829', '#799638'),
+  ink('Studio', 'Graphite & umber', '#303138', '#837258'),
+  ink('Studio', 'Emerald & magenta', '#006452', '#d23c72'),
+
+  ink('Earth', 'Moss & clay', '#40562f', '#b84b2c', '#f4e7ce'),
+  ink('Earth', 'Cypress & sage', '#173c34', '#678465', '#e8eee1'),
+  ink('Earth', 'Mulberry & fig', '#5c2048', '#aa657e', '#f4dfe1'),
+  ink('Earth', 'Espresso & sienna', '#3e271e', '#ac5830', '#f4dbba'),
+  ink('Earth', 'Slate & lichen', '#394854', '#868338', '#f2efd7'),
+  ink('Earth', 'Juniper & rust', '#175463', '#9d4628', '#e1e5d8'),
+  ink('Earth', 'Olive & plum', '#67651c', '#703356', '#ece6ca'),
+  ink('Earth', 'Salt & stone', '#183b5b', '#577a8e', '#dae9ed'),
+  ink('Earth', 'Cranberry & honey', '#8e1838', '#b87512', '#fff1d8'),
+  ink('Earth', 'Walnut & spruce', '#613827', '#327361', '#eee8db'),
+  ink('Earth', 'Blackberry & fern', '#322343', '#477c43', '#e1ead8'),
+  ink('Earth', 'Bark & blossom', '#422c2e', '#c34f67', '#fae2d9'),
+  ink('Earth', 'Silt & jade', '#574f42', '#008273', '#def2ea'),
+  ink('Earth', 'Poppy & earth', '#b23720', '#683c55', '#ffdebd'),
+  ink('Earth', 'Peat & flax', '#363320', '#9c7b49', '#f3e9c7'),
+  ink('Earth', 'Ash & charcoal', '#707274', '#17191c', '#ecebe8'),
+
+  ink('Pop', 'Punch & ultraviolet', '#fb1160', '#4723ce', '#ffe6f2'),
+  ink('Pop', 'Licorice & cherry', '#16121e', '#dc182f', '#ffdf35'),
+  ink('Pop', 'Pool & hibiscus', '#007ca5', '#e00070', '#dbf8fc'),
+  ink('Pop', 'Grape & acid', '#5b00ce', '#247406', '#e2ff78'),
+  ink('Pop', 'Bubblegum & denim', '#d9007b', '#113797', '#ffc2cb'),
+  ink('Pop', 'Signal & flame', '#0016cd', '#ed4414', '#ffeeb0'),
+  ink('Pop', 'Peppermint & ink', '#009657', '#230956', '#c9ffdd'),
+  ink('Pop', 'Crush & cola', '#e33500', '#381031', '#ffb885'),
+  ink('Pop', 'Iris & lagoon', '#6c09e5', '#006962', '#dcd4ff'),
+  ink('Pop', 'Racing red & pine', '#df002b', '#004e47', '#f0ffb8'),
+  ink('Pop', 'Laser & carbon', '#005ef0', '#0b0c1c', '#afe5ff'),
+  ink('Pop', 'Berry & papaya', '#a60053', '#e44d06', '#ffebed'),
+  ink('Pop', 'Orchid & violet', '#b302a1', '#420975', '#fac5ff'),
+  ink('Pop', 'Kelly & blue', '#00803c', '#152fe6', '#e9f3fa'),
+  ink('Pop', 'Ruby & sea glass', '#b50034', '#007b82', '#9cf9f1'),
+  ink('Pop', 'Punk & midnight', '#f4007c', '#141125', '#f4ff5b'),
+
+  ink('Night', 'Ice & ember', '#69e1ff', '#ff7456', '#0c1730'),
+  ink('Night', 'Apricot & lilac', '#ffbb71', '#b699ff', '#261936'),
+  ink('Night', 'Pearl & gold', '#f8f3e6', '#daa64b', '#191a1d'),
+  ink('Night', 'Mint & flamingo', '#52ffc0', '#ff769e', '#072e30'),
+  ink('Night', 'Citrine & sky', '#e2fc68', '#509ffb', '#09192b'),
+  ink('Night', 'Peony & copper', '#ffa4bc', '#eb8941', '#371420'),
+  ink('Night', 'Moon & mist', '#f6fbff', '#709bc2', '#10192b'),
+  ink('Night', 'Jade & fern', '#28dfa4', '#d4ec80', '#0b251d'),
+  ink('Night', 'Candy & electric', '#fd59bf', '#66d5ff', '#200640'),
+  ink('Night', 'Neon & silver', '#ddfa20', '#cdcbeb', '#22232a'),
+  ink('Night', 'Saffron & pepper', '#ffd423', '#ff564a', '#260f21'),
+  ink('Night', 'Aqua & sapphire', '#79fff7', '#658eff', '#0e1230'),
+  ink('Night', 'Linen & fire', '#ffedb9', '#fc703b', '#30201e'),
+  ink('Night', 'Lilac & honey', '#e19dff', '#ffda6b', '#24143a'),
+  ink('Night', 'Silver & smoke', '#fafafa', '#929292', '#101010'),
+  ink('Night', 'Reef & coral', '#1febd4', '#ff947d', '#052535'),
+]
+
+export type Palette = (typeof inks)[number]

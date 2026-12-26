@@ -34,7 +34,7 @@ function still(frame) {
     const { d, fill, fillOpacity, stroke, opacity } = inkLayer(frame, side, 90, style)
     return `<path d="${d}" fill="${fill}" fill-opacity="${fillOpacity}" stroke="${stroke}" stroke-width="${style.width}" stroke-linejoin="round" opacity="${opacity}"/>`
   })
-  return paths.join('')
+  return `<rect x="-565" y="-395" width="1130" height="790" fill="${frame.paper}"/>` + paths.join('')
 }
 
 // Apply the same timed bend to both drawings during recording and replay.
@@ -231,6 +231,7 @@ async function screening(items) {
 <title>Artbot · Paired studies</title>
 <style>
   body{background:#faf8f1;color:#191815;font:16px system-ui;margin:2vh 2vw}
+  svg{background:var(--paper)}
   main{max-width:max(700px,calc((100svh - 16rem)*2.86));margin:auto}
   header,nav,section,footer{display:flex;align-items:center;justify-content:center;gap:.65rem;flex-wrap:wrap}
   button,select{font:inherit;color:inherit;background:transparent;border:1px solid #b4b2aa;border-radius:1.5rem;padding:.4rem 1rem;cursor:pointer}

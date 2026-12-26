@@ -3,7 +3,6 @@ import { clamp } from './random'
 import type { Frame } from './performance'
 
 const ns = 'http://www.w3.org/2000/svg'
-export const paper = '#faf8f1'
 
 // The live drawing, review stills and simulations share the same reveal.
 export function inkLayer(
@@ -36,7 +35,7 @@ function create<K extends keyof SVGElementTagNameMap>(
   return node
 }
 
-export function createRenderer(svg: SVGSVGElement) {
+export function createRenderer(svg: SVGSVGElement, surface: HTMLElement | SVGSVGElement = svg) {
   svg.replaceChildren()
   const ink = create(svg, 'g', { 'stroke-linejoin': 'round' })
   const layers = [create(ink, 'path'), create(ink, 'path')]
@@ -72,6 +71,11 @@ export function createRenderer(svg: SVGSVGElement) {
   }
 
   function render(frame: Frame) {
+    if (lastFrame?.paper !== frame.paper) {
+      svg.dataset.paper = frame.paper
+      surface.style.setProperty('--paper', frame.paper)
+    }
+    if (lastFrame?.dark !== frame.dark) surface.toggleAttribute('data-dark', frame.dark)
     lastFrame = frame
     const { shape } = frame
     const style = lineStyle(shape, detail)
@@ -101,12 +105,13 @@ export function snapshot(svg: SVGSVGElement) {
   clone.setAttribute('height', String(height))
   clone.removeAttribute('class')
   clone.removeAttribute('data-model')
+  clone.removeAttribute('data-paper')
   const bg = create(clone, 'rect', {
     x: box.x,
     y: box.y,
     width: box.width,
     height: box.height,
-    fill: paper,
+    fill: svg.dataset.paper ?? '#faf8f1',
   })
   clone.prepend(bg)
   return {

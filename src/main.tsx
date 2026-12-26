@@ -13,15 +13,50 @@ import '@fontsource/instrument-serif/latin-400-italic.css'
 import './style.css'
 import { createRenderer, download, snapshot } from './art/renderer'
 import { intentions, Performance } from './art/performance'
-import { paletteNames, palettes, rememberStudy } from './art/studies'
+import { rememberStudy } from './art/studies'
+import { collections, inks, type Palette } from './art/palettes'
 
 type Advisor = ReturnType<typeof import('./needle').createAdvisor>
 type ModelState = 'off' | 'loading' | 'ready' | 'failed'
 type Panel = { kind: 'settings' | 'colors' } | { kind: 'save'; image: ReturnType<typeof snapshot> }
 
-function Swatch({ colors }: { colors: string[] }) {
+function Swatch({ palette: { colors, paper } }: { palette: Palette }) {
   const background = `linear-gradient(135deg, ${colors[0]} 49%, ${colors[1]} 51%)`
-  return <span className="swatch" style={{ background }} aria-hidden="true" />
+  return <span className="swatch" style={{ background, borderColor: paper }} aria-hidden="true" />
+}
+
+function PalettePicker({ palette, onPick }: { palette: Palette; onPick: (i: number) => void }) {
+  const [group, setGroup] = useState(palette.collection)
+  return (
+    <div className="popover colors" id="colors" role="group" aria-label="Color palette">
+      <div className="collections" role="group" aria-label="Collections">
+        {collections.map((name) => (
+          <button key={name} aria-pressed={group === name} onClick={() => setGroup(name)}>
+            {name}
+          </button>
+        ))}
+      </div>
+      <div className="swatches">
+        {inks.map(
+          (pair, i) =>
+            pair.collection === group && (
+              <button
+                key={i}
+                aria-label={'Palette ' + (i + 1)}
+                aria-description={pair.name}
+                title={pair.name}
+                aria-pressed={pair === palette}
+                autoFocus={pair === palette}
+                onClick={() => onPick(i)}
+              >
+                <Swatch palette={pair} />
+              </button>
+            ),
+        )}
+      </div>
+      <p aria-live="polite">{group === palette.collection ? palette.name : 'Choose an ink pair'}</p>
+    </div>
+  )
 }
 
 function browserStorage() {
@@ -88,7 +123,7 @@ function App() {
   }, [study])
 
   useLayoutEffect(() => {
-    const renderer = createRenderer(host.current!)
+    const renderer = createRenderer(host.current!, host.current!.parentElement!)
     painter.current = renderer
     renderer.render(engine.frame())
     const query = matchMedia('(prefers-reduced-motion: reduce)')
@@ -422,28 +457,9 @@ function App() {
               data-tip="Color palette (C)"
               onClick={() => setPanel(colors ? undefined : { kind: 'colors' })}
             >
-              <Swatch colors={study.colors} />
+              <Swatch palette={study.palette} />
             </button>
-            {colors && (
-              <div className="popover colors" id="colors" role="group" aria-label="Color palette">
-                <p aria-live="polite">{paletteNames[palettes.indexOf(study.colors)]}</p>
-                <div className="swatches">
-                  {palettes.map((pair, i) => (
-                    <button
-                      key={i}
-                      aria-label={'Palette ' + (i + 1)}
-                      aria-description={paletteNames[i]}
-                      title={paletteNames[i]}
-                      aria-pressed={pair === study.colors}
-                      autoFocus={pair === study.colors}
-                      onClick={() => pickPalette(i)}
-                    >
-                      <Swatch colors={pair} />
-                    </button>
-                  ))}
-                </div>
-              </div>
-            )}
+            {colors && <PalettePicker palette={study.palette} onPick={pickPalette} />}
           </div>
           <div ref={saving ? popup : null} className="popup">
             <button

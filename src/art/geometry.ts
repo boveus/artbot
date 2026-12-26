@@ -1,6 +1,10 @@
 import { loom, prism, terraces } from './architecture'
+import { fronds, harmonograph, medusae, scallops, vortex } from './currents'
+import { canopy, dragon, gasket, nautilus, sierpinski } from './fractals'
 import { atlas, chimes, eclipse, knot, phyllotaxis, tiles } from './kinetic'
 import { bloom, dunes, shoal } from './nature'
+import { arcade, helix, herringbone, orrery, pinwheels, totems } from './patterns'
+import { facets, keys, labyrinth, lens, pleats } from './print'
 import { clamp, ease, lerp } from './random'
 
 export type Point = { x: number; y: number }
@@ -51,6 +55,27 @@ const designs = {
   tiles: design(tiles, 0.8, 60, 0.93),
   phyllotaxis: design(phyllotaxis, 1.15, 100, 0.77),
   chimes: design(chimes, 1.28, 36, 0.96),
+  canopy: design(canopy, 1.15, 94, 0.88),
+  sierpinski: design(sierpinski, 1.2, 81, 0.68),
+  nautilus: design(nautilus, 1.3, 80, 0.08),
+  gasket: design(gasket, 1.95, 82),
+  dragon: design(dragon, 1.3, 64, 0.89),
+  harmonograph: design(harmonograph, 1.8, 108),
+  scallops: design(scallops, 1.2, 90, 0.87),
+  fronds: design(fronds, 1.35, 42, 0.86),
+  medusae: design(medusae, 1.55, 48, 0.18),
+  vortex: design(vortex, 1.2, 72, 0.83),
+  labyrinth: design(labyrinth, 0.5, 112, 0.97),
+  lens: design(lens, 0.4, 120, 0.96),
+  facets: design(facets, 0.65, 45, 0.95),
+  pleats: design(pleats, 0.7, 32, 0.98),
+  keys: design(keys, 0.65, 30, 0.96),
+  orrery: design(orrery, 0.8, 90, 0.93),
+  pinwheels: design(pinwheels, 0.85, 60, 0.96),
+  arcade: design(arcade, 1.0, 96, 0.92),
+  totems: design(totems, 0.7, 54, 0.95),
+  helix: design(helix, 0.9, 62, 0.78),
+  herringbone: design(herringbone, 0.7, 72, 0.97),
 }
 export type Family = keyof typeof designs
 export const families = Object.keys(designs) as Family[]

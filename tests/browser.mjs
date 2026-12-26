@@ -142,12 +142,35 @@ async function check(base, mobile) {
   assert.notDeepEqual(selected, colors)
   assert.deepEqual(await geometry(), before)
   assert.equal(await title.textContent(), name)
+  const choices = new Set()
+  for (const group of ['Studio', 'Earth', 'Pop', 'Night']) {
+    const active = await palette()
+    await press(group)
+    assert.deepEqual(await palette(), active, 'Browsing a collection changed the inks')
+    assert.equal(await button(group).getAttribute('aria-pressed'), 'true')
+    const labels = await swatches.evaluateAll((buttons) =>
+      buttons.map((button) => button.getAttribute('aria-label')),
+    )
+    assert.equal(labels.length, 16)
+    for (const label of labels) choices.add(label)
+    await press(labels[0])
+    assert.equal(await palettes(true).count(), 1)
+    assert.deepEqual(await geometry(), before)
+    assert.equal(await page.locator('main[data-dark]').count(), group === 'Night' ? 1 : 0)
+  }
+  assert.equal(choices.size, 64)
+  const night = await palette()
+  assert.deepEqual(night, ['#69e1ff', '#ff7456'])
+  assert.equal(
+    await page.locator('main').evaluate((e) => getComputedStyle(e).backgroundColor),
+    'rgb(12, 23, 48)',
+  )
   await page.keyboard.press('Escape')
   await swatches.first().waitFor({ state: 'hidden' })
   await button('Play').waitFor()
   await checkPaused()
   assert.deepEqual(await geometry(), before)
-  assert.deepEqual(await palette(), selected)
+  assert.deepEqual(await palette(), night)
 
   if (!mobile) {
     await page.keyboard.press('c')
@@ -161,7 +184,8 @@ async function check(base, mobile) {
     assert.equal(svg.match(/<path\b/g)?.length, 2)
     assert.equal(svg.match(/<rect\b/g)?.length, 1, 'Expected just the paper background')
     assert.doesNotMatch(svg, /<circle\b|<polygon\b|data-model=/)
-    for (const [i, ink] of selected.entries()) {
+    assert.match(svg, /<rect\b[^>]*fill="#0c1730"/)
+    for (const [i, ink] of night.entries()) {
       assert(svg.includes(`stroke="${ink}"`))
       assert(svg.includes(`d="${before[i]}"`))
     }

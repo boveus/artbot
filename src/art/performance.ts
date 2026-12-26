@@ -19,6 +19,8 @@ export type Frame = {
   growth: number
   opacity: number
   colors: string[]
+  paper: string
+  dark: boolean
   carry: boolean
   ripple?: Ripple
 }
@@ -286,10 +288,20 @@ export class Performance {
     const dt = tr ? this.time - tr.at : 0
     const fading = tr && tr.kind !== 'transform'
     const t = ease(dt / 6)
+    const { palette } = this.study
+    const next = tr?.next.palette ?? palette
+    const dark = palette.collection === 'Night'
+    const nextDark = next.collection === 'Night'
+    // As the paper changes from light to dark or back, stagger the inks so
+    // both layers never blend into the paper at the same time.
     const colors =
-      tr && this.study.colors !== tr.next.colors
-        ? this.study.colors.map((color, i) => mixColor(color, tr.next.colors[i], t))
-        : this.study.colors
+      palette === next
+        ? palette.colors
+        : palette.colors.map((color, i) =>
+            mixColor(color, next.colors[i], dark === nextDark ? t : ease((dt - 2 * i) / 4)),
+          )
+    const paper =
+      palette.paper === next.paper ? palette.paper : mixColor(palette.paper, next.paper, t)
     const opacity = fading ? 1 - ease(dt / 2.55) + ease((dt - 3) / 2.85) : 1
     const growth =
       this.study.number === 1 && this.time < 2.25
@@ -303,6 +315,8 @@ export class Performance {
       opacity,
       growth,
       colors,
+      paper,
+      dark: t < 0.5 ? dark : nextDark,
       carry: tr?.kind === 'carry',
       ripple: this.ripple,
     }
