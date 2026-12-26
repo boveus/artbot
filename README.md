@@ -2,7 +2,7 @@
 
 [Watch the live performance](https://brandonsstewart.com/artbot/) · [Direct GitHub Pages build](https://boveus.github.io/artbot/)
 
-Artbot is Brandon Stewart’s experiment in autonomous drawing. One visit might open with a flock in flight, another with a grid of turning tiles or a pair of interlocking towers. Watch the black dot when a study ends. Artbot sometimes keeps it as the first mark of the next drawing.
+Artbot is Brandon Stewart’s experiment in autonomous drawing. One visit might open with a flock in flight, another with a grid of turning tiles or a pair of interlocking towers. Watch the two inks when a study ends. Sometimes one keeps moving while the other disappears and returns in a new form.
 
 The artist draws from 15 families of geometry and 16 ink pairs. Each family has its own arrangement, movement and line weight. The drawings share a four-segment Bézier structure so a field of pendulums can turn into a spiral or a mountain range while it moves.
 
@@ -25,25 +25,25 @@ To compare all 15 families, open [the study sheet](tools/studies.html) at `/artb
 | --- | --- |
 | Move the pointer over a curve or touch it | Nearby lines bend. Artbot may echo the bend elsewhere. |
 | Press N or choose the shuffle button | Start a new drawing with a different geometry and palette. Pause and learning carry over. |
-| Press `?` or use the mystery button | A surprise mark appears. |
+| Press `C` or choose the two-tone circle | Hold the frame still while you compare 16 ink pairs. Choose a pair to recolor the drawing. |
 | Press Space or use Play / Pause | Pause or resume. Space activates a focused button. |
 | Choose **Save artwork** | Freeze the frame and download a still SVG or a PNG with a 3,200-pixel long edge. |
 | Press `F` or use Fullscreen | Toggle the immersive view. |
-| Open **About** | Try Needle 3 or adjust **Gentler motion**. It defaults to your system’s reduced motion preference. |
+| Open **Performance settings** beside **About** | Switch **Gentle motion** or **Needle 3** on or off. Motion starts with your system’s reduced motion preference. |
 
-Press Escape to dismiss a panel or leave fullscreen.
+Press Escape to dismiss a panel or leave fullscreen. Closing the palette restores the previous playback state. You can pause first to keep the same frame for an export.
 
 ## What Artbot learns
 
 The [performance engine](src/art/performance.ts) measures gaps, overlap, motion and repetition. The [local learner](src/learning/index.ts) chooses an intention and tries a gesture. If turning helps two forms pass close together without touching, Artbot may favor that move in similar scenes.
 
-At the end of a study, Artbot chooses whether to keep a mark, transform the drawing or start fresh. Occasionally it picks a caption from a set of observations written for the gesture or transition it just completed.
+At the end of a study, Artbot chooses whether to keep one ink moving, transform the whole drawing or start fresh. Occasionally it picks a caption from a set of observations written for the gesture or transition it just completed.
 
 Artbot saves numeric preferences under `artbot.personality` in this browser’s local storage. Under `artbot.lastStudy` it keeps the last 11 family names and five palette numbers. It avoids these choices when you return, shuffle or let it move to the next study. The seed, drawing and pointer coordinates stay in memory. If storage is blocked, learning and history last for the visit.
 
 ### Optional Needle 3 experiment
 
-Enable **About → Try Needle 3** and close the panel to resume. The first use downloads about 35 MB of [model weights](https://huggingface.co/Cactus-Compute/needle3) from Hugging Face. The [advisor](src/needle/scene.ts) runs on your device. It compares a short description of the current scene with four examples and suggests a direction. Your artwork and scene descriptions stay in the browser.
+Turn on **Needle 3** in **Performance settings**. The first use downloads about 35 MB of [model weights](https://huggingface.co/Cactus-Compute/needle3) from Hugging Face. The [advisor](src/needle/scene.ts) runs on your device. It compares a short description of the current scene with four examples and suggests a direction. Your artwork and scene descriptions stay in the browser.
 
 The learner keeps drawing while the model loads and chooses its own direction if a suggestion arrives late or the model fails.
 

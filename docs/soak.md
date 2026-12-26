@@ -1,6 +1,6 @@
 # Ten simulated minutes with Artbot
 
-All 108,000 frames completed with the geometry that lets Artbot switch between fans, ribbons and rosettes. Every run finished 7–9 study changes, used all three transition types and learned from 66–69 outcomes. Neither SVG path contained `NaN`, `Infinity` or `undefined`. The last minute’s p95 fell in three runs and rose from 0.374 to 0.503 ms on desktop with Needle.
+All 108,000 frames completed with two ink paths per drawing. Each run finished 8–9 study changes and learned from 63–66 outcomes. The four runs included all three transitions, with one layer kept visible during each carry. Neither SVG path contained `NaN`, `Infinity` or `undefined`. The overall p95 for generating both paths stayed under 0.45 ms in each run.
 
 ## Frame costs and memory
 
@@ -8,10 +8,10 @@ Times are p50 / p95 in milliseconds for one scene step, frame composition and bo
 
 | Run | Frames | First minute | Last minute | Overall | Heap, 0 / 1 / 5 / 10 min |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| Desktop, learner | 36,000 | 0.195 / 0.372 | 0.253 / 0.323 | 0.237 / 0.369 | 15.96 / 11.97 / 11.57 / 11.56 |
-| Mobile, learner | 18,000 | 0.109 / 0.220 | 0.150 / 0.205 | 0.130 / 0.204 | 11.56 / 11.60 / 11.60 / 11.67 |
-| Desktop, learner + Needle | 36,000 | 0.260 / 0.374 | 0.249 / 0.503 | 0.236 / 0.361 | 11.66 / 12.09 / 11.85 / 12.01 |
-| Mobile, learner + Needle | 18,000 | 0.149 / 0.231 | 0.126 / 0.188 | 0.137 / 0.210 | 11.87 / 11.91 / 11.89 / 11.90 |
+| Desktop, learner | 36,000 | 0.181 / 0.300 | 0.164 / 0.378 | 0.225 / 0.399 | 17.97 / 18.15 / 12.98 / 13.03 |
+| Mobile, learner | 18,000 | 0.183 / 0.295 | 0.320 / 0.428 | 0.212 / 0.404 | 13.04 / 12.99 / 13.13 / 13.10 |
+| Desktop, learner + Needle | 36,000 | 0.182 / 0.314 | 0.342 / 0.475 | 0.270 / 0.439 | 13.10 / 13.40 / 13.38 / 13.30 |
+| Mobile, learner + Needle | 18,000 | 0.184 / 0.281 | 0.220 / 0.305 | 0.220 / 0.375 | 13.26 / 13.31 / 13.29 / 13.32 |
 
 ## Decisions
 
@@ -19,12 +19,12 @@ Peak counts the most simultaneous contours across both paths. Gestures count sta
 
 | Run | Peak | Gestures | Changes, carry / transform / fresh | Updates | Advice used / requested | Advice p50 / p95, ms |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Desktop, learner | 208 | 88 | 3 / 2 / 2 | 66 | — | — |
-| Mobile, learner | 118 | 85 | 4 / 1 / 4 | 69 | — | — |
-| Desktop, learner + Needle | 208 | 87 | 5 / 1 / 3 | 66 | 32 / 42 | 66.319 / 117.056 |
-| Mobile, learner + Needle | 118 | 88 | 3 / 3 / 2 | 69 | 32 / 41 | 67.356 / 92.917 |
+| Desktop, learner | 208 | 86 | 5 / 3 / 0 | 65 | — | — |
+| Mobile, learner | 200 | 84 | 5 / 3 / 1 | 63 | — | — |
+| Desktop, learner + Needle | 208 | 87 | 4 / 2 / 2 | 66 | 33 / 35 | 69.163 / 95.939 |
+| Mobile, learner + Needle | 192 | 86 | 6 / 0 / 2 | 65 | 33 / 34 | 68.108 / 96.377 |
 
-## Reproduce
+## Run the current simulation
 
 Run from the repository root after installing dependencies. The first command populates the model cache if needed. The soak uses only that cache.
 
@@ -33,6 +33,8 @@ node tools/needle-smoke.mjs
 node --expose-gc tools/soak.mjs
 ```
 
-This run used Node v25.9.0 on macOS arm64 and Needle revision `2ae11323dc000f5e70c49f7403efa6af12ba9e67`. Each run started with seed 1298 and a new in-memory learner. The desktop setting used 60 steps per second and detail 90, mobile used 30 and detail 51. A surprise occurred every 43 seconds starting at second 2 and a ripple every 37 seconds starting at second 18. Discrete step sizes can shift decisions.
+The current test bends the drawing on the right every 43 seconds starting at second 8 and on the left every 37 seconds starting at second 18. Each run starts with seed 1298 and a new in-memory learner. Desktop uses 60 steps per second and detail 90. Mobile uses 30 steps per second and detail 51. Discrete step sizes can shift decisions.
 
-The simulated clock pauses for inference. The two Needle runs shared a model, so the desktop series includes initialization. All runs shared one Node process and can reflect warmup and different scene complexity. Heap figures exclude external and WebAssembly memory. The test skips DOM updates, SVG parsing, browser paint and actual device scheduling. Use the [browser benchmark](../tools/benchmark.html) alongside a production build to measure live drawing updates.
+These runs used Node v24.24.0 on macOS arm64 and Needle revision `2ae11323dc000f5e70c49f7403efa6af12ba9e67`.
+
+The simulated clock pauses for inference. The two Needle runs shared a model, so the desktop series includes initialization. All runs shared one Node process and can reflect warmup and different scene complexity. Heap figures exclude external and WebAssembly memory. The test skips DOM updates, SVG parsing, browser paint and actual device scheduling. Follow the [browser benchmark instructions](verification.md#ten-minute-browser-run) to measure live drawing updates.

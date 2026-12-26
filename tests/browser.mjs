@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { existsSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { chromium } from 'playwright'
 import { preview } from 'vite'
 
@@ -35,12 +35,21 @@ async function check(base, mobile) {
   if (mobile) url.hash = 'needle=1'
   await page.goto(url.href)
   const button = (name) => page.getByRole('button', { name, exact: true })
-  const press = (name) => (mobile ? button(name).tap() : button(name).click())
+  const activate = (control) => (mobile ? control.tap() : control.click())
+  const press = (name) => activate(button(name))
   await page.locator('.brand img').evaluate((image) => image.decode())
   const drawing = page.locator('svg.drawing')
   await drawing.waitFor()
   assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
   const paths = drawing.locator('path[stroke]')
+  const graphics = drawing.locator(
+    'path, circle, ellipse, line, polygon, polyline, rect, text, image, use',
+  )
+  const geometry = () => paths.evaluateAll((nodes) => nodes.map((path) => path.getAttribute('d')))
+  const palette = () =>
+    paths.evaluateAll((nodes) => nodes.map((path) => path.getAttribute('stroke')))
+  const title = page.locator('.credit h1')
+  const study = page.locator('.credit .number')
   const families = new Set()
   async function checkOpening() {
     await page.waitForFunction(() => {
@@ -49,6 +58,7 @@ async function check(base, mobile) {
         paths.length === 2 && [...paths].every((p) => p.getAttribute('d')?.split('M').length > 5)
       )
     })
+    assert.equal(await graphics.count(), 2, 'Expected only the two ink paths')
     const family = await drawing.getAttribute('data-family')
     assert.match(family ?? '', /^[a-z]+(?:-[a-z]+)*$/, 'Missing or invalid drawing family')
     assert(!families.has(family), `Repeated family ${family} after ${[...families].join(', ')}`)
@@ -61,11 +71,6 @@ async function check(base, mobile) {
       (d) => document.querySelector('svg.drawing path[stroke]').getAttribute('d') !== d,
       before,
     )
-  await moved(await contour.getAttribute('d'))
-  if (mobile) await drawing.tap()
-  else await drawing.click()
-  await press('Pause')
-  await button('Play').waitFor()
   // Compare actual geometry across multiple repaint opportunities.
   const checkPaused = async () =>
     assert(
@@ -76,15 +81,93 @@ async function check(base, mobile) {
         for (let i = 0; i < 6; i++) await frame()
         return d === path.getAttribute('d')
       }),
-      'The artwork kept moving after Pause',
+      'The artwork kept moving while frozen',
     )
-  await checkPaused()
 
-  const mark = drawing.locator('path[transform][d]')
-  const palette = () =>
-    paths.evaluateAll((nodes) => nodes.map((path) => path.getAttribute('stroke')))
-  const title = page.locator('.credit h1')
-  const study = page.locator('.credit .number')
+  await moved(await contour.getAttribute('d'))
+  await press('Performance settings')
+  const gentle = page.getByRole('switch', { name: 'Gentle motion', exact: true })
+  const needle = page.getByRole('switch', { name: 'Needle 3', exact: true })
+  await gentle.waitFor()
+  assert.equal(await page.getByRole('switch').count(), 2)
+  assert.equal(await needle.isChecked(), false)
+  assert.equal(await gentle.isChecked(), false)
+  await activate(gentle)
+  assert.equal(await gentle.isChecked(), true)
+  await moved(await contour.getAttribute('d'))
+  await activate(gentle)
+  assert.equal(await gentle.isChecked(), false)
+  assert.equal(await needle.isChecked(), false)
+  await press('Performance settings')
+  await gentle.waitFor({ state: 'hidden' })
+
+  const palettes = (pressed) => page.getByRole('button', { name: /^Palette [0-9]+$/, pressed })
+  const swatches = palettes()
+  async function openPalette() {
+    await press('Color palette')
+    await swatches.first().waitFor()
+    assert.equal(await page.locator(':modal').count(), 0)
+    assert.equal(await swatches.count(), 16)
+    assert.equal(await palettes(true).count(), 1)
+    assert.equal(await palettes(false).count(), 15)
+    await checkPaused()
+  }
+  await openPalette()
+  const frozen = await contour.getAttribute('d')
+  await press('Color palette')
+  await swatches.first().waitFor({ state: 'hidden' })
+  await moved(frozen)
+  await activate(drawing)
+  await press('Pause')
+  await button('Play').waitFor()
+  await checkPaused()
+  assert.equal(await study.textContent(), 'Study 001')
+  assert.equal(await button('Introduce a surprise').count(), 0)
+  const oldDrawing = await drawing.innerHTML()
+  await page.keyboard.press('?')
+  await checkPaused()
+  assert.equal(await drawing.innerHTML(), oldDrawing, 'The retired shortcut changed the drawing')
+
+  const before = await geometry()
+  const colors = await palette()
+  const name = await title.textContent()
+  await openPalette()
+  const choice = swatches.nth(
+    (await swatches.first().getAttribute('aria-pressed')) === 'true' ? 1 : 0,
+  )
+  await activate(choice)
+  assert.equal(await choice.getAttribute('aria-pressed'), 'true')
+  assert.equal(await palettes(true).count(), 1)
+  const selected = await palette()
+  assert.notDeepEqual(selected, colors)
+  assert.deepEqual(await geometry(), before)
+  assert.equal(await title.textContent(), name)
+  await page.keyboard.press('Escape')
+  await swatches.first().waitFor({ state: 'hidden' })
+  await button('Play').waitFor()
+  await checkPaused()
+  assert.deepEqual(await geometry(), before)
+  assert.deepEqual(await palette(), selected)
+
+  if (!mobile) {
+    await page.keyboard.press('c')
+    await swatches.first().waitFor()
+    await page.keyboard.press('c')
+    await swatches.first().waitFor({ state: 'hidden' })
+    await press('Save artwork')
+    const file = page.waitForEvent('download')
+    await press('Save as SVG')
+    const svg = readFileSync(await (await file).path(), 'utf8')
+    assert.equal(svg.match(/<path\b/g)?.length, 2)
+    assert.equal(svg.match(/<rect\b/g)?.length, 1, 'Expected just the paper background')
+    assert.doesNotMatch(svg, /<circle\b|<polygon\b|data-model=/)
+    for (const [i, ink] of selected.entries()) {
+      assert(svg.includes(`stroke="${ink}"`))
+      assert(svg.includes(`d="${before[i]}"`))
+    }
+    await button('Play').waitFor()
+  }
+
   async function newSeed(expected) {
     const oldTitle = await title.textContent()
     const oldColors = await palette()
@@ -96,20 +179,14 @@ async function check(base, mobile) {
     assert.notEqual(await title.textContent(), oldTitle)
     assert.notDeepEqual(await palette(), oldColors)
     assert((await contour.getAttribute('d')) !== oldShape, 'New seed kept the old geometry')
-    assert.equal(await mark.count(), 0)
   }
-  assert.equal(await study.textContent(), 'Study 001')
-  assert.equal(await mark.count(), 0)
-  if (mobile) await press('Introduce a surprise')
-  else await page.keyboard.press('?')
-  await mark.waitFor()
   await newSeed('Study 002')
   await button('Play').waitFor()
   await checkPaused()
   await press('About Artbot')
   const about = page.getByRole('dialog')
   await about.waitFor()
-  assert.equal(await about.getByRole('checkbox', { name: /Needle/ }).isChecked(), false)
+  assert.equal(await about.locator('input, [role="switch"]').count(), 0)
   if (mobile) await press('Close')
   else await page.keyboard.press('Escape')
   await about.waitFor({ state: 'hidden' })

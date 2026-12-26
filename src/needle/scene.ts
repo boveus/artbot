@@ -40,6 +40,33 @@ export function createSceneAdvisor(model: Embedder) {
     void model.close().catch(() => {})
   }
 
+  async function reference(key: Intention) {
+    const cached = references.get(key)
+    if (cached) return cached
+    const vector = await model.embed(examples[key])
+    if (!disposed) references.set(key, vector)
+    return vector
+  }
+
+  // Start the optional download when the visitor chooses Needle, even when
+  // the performance is paused or the next decision is still a minute away.
+  async function prepare(options: Intention[]) {
+    if (disposed || busy) return false
+    busy = true
+    try {
+      for (const key of options) {
+        await reference(key)
+        if (disposed) return false
+      }
+      return true
+    } catch {
+      dispose()
+      return false
+    } finally {
+      busy = false
+    }
+  }
+
   async function suggest(summary: string, options: Intention[]): Promise<Intention | null> {
     // Never queue a backlog of old scenes behind a download or inference.
     if (disposed || busy || !summary.trim()) return null
@@ -52,13 +79,9 @@ export function createSceneAdvisor(model: Embedder) {
       let best: Intention | null = null
       let highest = -Infinity
       for (const key of allowed) {
-        let reference = references.get(key)
-        if (!reference) {
-          reference = await model.embed(examples[key])
-          if (disposed) return null
-          references.set(key, reference)
-        }
-        const score = similarity(scene, reference)
+        const vector = await reference(key)
+        if (disposed) return null
+        const score = similarity(scene, vector)
         if (!Number.isFinite(score)) return null
         if (score > highest) {
           best = key
@@ -78,5 +101,12 @@ export function createSceneAdvisor(model: Embedder) {
     }
   }
 
-  return { suggest, dispose }
+  return {
+    suggest,
+    dispose,
+    prepare,
+    get available() {
+      return !disposed && !busy
+    },
+  }
 }

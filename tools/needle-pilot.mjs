@@ -24,23 +24,22 @@ const vite = await createServer({
   optimizeDeps: { noDiscovery: true },
 })
 const { Performance, intentions } = await vite.ssrLoadModule('/src/art/performance.ts')
-const { contours, lineStyle } = await vite.ssrLoadModule('/src/art/geometry.ts')
+const { lineStyle } = await vite.ssrLoadModule('/src/art/geometry.ts')
+const { inkLayer } = await vite.ssrLoadModule('/src/art/renderer.ts')
 await vite.close()
 
 function still(frame) {
-  const { shape, colors, time, growth, ripple, opacity, satellite, satelliteOpacity } = frame
-  const style = lineStyle(shape, 90)
-  const paths = colors.map((ink, side) => {
-    const d = contours(shape, side, time, 90, growth, ripple)
-    return `<path d="${d}" fill="${ink}" fill-opacity="${side ? style.fill : style.underlay}" stroke="${ink}" stroke-width="${style.width}" stroke-linejoin="round" opacity="${opacity}"/>`
+  const style = lineStyle(frame.shape, 90)
+  const paths = [0, 1].map((side) => {
+    const { d, fill, fillOpacity, stroke, opacity } = inkLayer(frame, side, 90, style)
+    return `<path d="${d}" fill="${fill}" fill-opacity="${fillOpacity}" stroke="${stroke}" stroke-width="${style.width}" stroke-linejoin="round" opacity="${opacity}"/>`
   })
-  return `${paths.join('')}<circle cx="${satellite.x}" cy="${satellite.y}" r="8" opacity="${satelliteOpacity}"/>`
+  return paths.join('')
 }
 
-// Shared between recording and replay. The figure from surprise() is drawn
-// before the first gesture, while both arms still share identical randomness.
+// Apply the same timed bend to both drawings during recording and replay.
 function advance(scene, tick, input, fps, goal) {
-  if (input === 'surprise' && tick === 2 * fps) scene.surprise()
+  if (input === 'bend' && tick === 8 * fps) scene.disturb({ x: 154, y: -84 }, 0.68)
   if (input === 'ripple' && tick === 18 * fps) scene.disturb({ x: -123, y: 66 }, 0.8)
   const revision = scene.revision
   if (goal) scene.advise(revision, goal)
@@ -296,7 +295,7 @@ let different = 0
 try {
   for (const [i, seed] of seeds.entries()) {
     const id = String(i + 1).padStart(2, '0')
-    const input = ['none', 'ripple', 'surprise'][i % 3]
+    const input = ['none', 'ripple', 'bend'][i % 3]
     const local = await run(seed, input)
     const model = await run(seed, input, advisor)
     if (model.image !== local.image) different++

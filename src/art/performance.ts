@@ -2,17 +2,14 @@ import { Learner, type Intention, type Move, type Observation, type Transition }
 import { clamp, ease, lerp, randomSequence } from './random'
 import {
   contour,
-  cos,
   createShape,
   lineCount,
   morph,
-  sin,
-  type Mark,
   type Point,
   type Ripple,
   type Shape,
 } from './geometry'
-import { chooseStudy, recentStudies, type Store, type Study } from './studies'
+import { chooseStudy, recentStudies, recolorStudy, type Store, type Study } from './studies'
 
 export const intentions: Intention[] = ['hold', 'echo', 'open', 'break']
 
@@ -22,14 +19,12 @@ export type Frame = {
   growth: number
   opacity: number
   colors: string[]
-  mark?: Mark
+  carry: boolean
   ripple?: Ripple
-  satellite: Point
-  satelliteOpacity: number
 }
 export type Suggestion = { revision: number; text: string }
 type Gesture = { goal: Intention; move: Move; before: Observation; at: number; disturbed: boolean }
-type Change = { kind: Transition; next: Study; before: Observation; at: number; keeper: Point }
+type Change = { kind: Transition; next: Study; before: Observation; at: number }
 type Caption = { text: string; at: number }
 
 export function summarize(s: Observation, visitor: boolean) {
@@ -108,11 +103,6 @@ export function observe(frame: Frame, repetition: number): Observation {
         Math.abs(a.breadth - b.breadth) / 190,
     ),
   }
-}
-
-function satelliteAt(time: number) {
-  const a = time * 0.071 + 1.75
-  return { x: 433 * cos(a) - 72 * sin(a), y: 184 * sin(a) + 127 * cos(a) }
 }
 
 function mixColor(a: string, b: string, t: number) {
@@ -201,7 +191,6 @@ export class Performance {
   private recent: Move[] = []
   private ripple?: Ripple
   private bend?: Point
-  private mark?: Mark
   private lastTouch = -100
   private lastCaption = -8
   private suggestion?: Intention
@@ -267,17 +256,10 @@ export class Performance {
     this.bend = undefined
   }
 
-  surprise() {
-    this.invalidate()
-    const types = ['orb', 'line', 'square', 'triangle'] as const
-    const p = { x: (this.random() - 0.5) * 455, y: (this.random() - 0.5) * 300 }
-    this.mark = {
-      ...p,
-      age: 0,
-      type: types[Math.floor(this.random() * types.length)],
-      size: 15 + this.random() * 31,
-    }
-    this.disturb(p, 0.85)
+  setPalette(index: number) {
+    this.study = recolorStudy(this.study, index)
+    // Apply a choice made mid-morph to both ends of the color blend.
+    if (this.transition) this.transition.next = recolorStudy(this.transition.next, index)
   }
 
   invalidate() {
@@ -304,9 +286,10 @@ export class Performance {
     const dt = tr ? this.time - tr.at : 0
     const fading = tr && tr.kind !== 'transform'
     const t = ease(dt / 6)
-    const colors = tr
-      ? this.study.colors.map((color, i) => mixColor(color, tr.next.colors[i], t))
-      : this.study.colors
+    const colors =
+      tr && this.study.colors !== tr.next.colors
+        ? this.study.colors.map((color, i) => mixColor(color, tr.next.colors[i], t))
+        : this.study.colors
     const opacity = fading ? 1 - ease(dt / 2.55) + ease((dt - 3) / 2.85) : 1
     const growth =
       this.study.number === 1 && this.time < 2.25
@@ -314,22 +297,13 @@ export class Performance {
         : fading
           ? 1 - ease(dt / 2.8) + ease((dt - 2.9) / 3)
           : 1
-    const orbit = satelliteAt(this.angleTime)
-    const keep = tr?.kind === 'carry'
-    const blend = keep ? 1 - ease((dt - 3.5) / 2.5) : 0
-    const satellite =
-      tr && keep
-        ? { x: lerp(orbit.x, tr.keeper.x, blend), y: lerp(orbit.y, tr.keeper.y, blend) }
-        : orbit
     return {
       shape: this.currentShape(),
       time: this.angleTime,
       opacity,
       growth,
       colors,
-      satellite,
-      satelliteOpacity: keep ? 1 : opacity * ease(this.time / 1.6),
-      mark: this.mark,
+      carry: tr?.kind === 'carry',
       ripple: this.ripple,
     }
   }
@@ -339,8 +313,7 @@ export class Performance {
     let kind = this.learner.chooseTransition(before)
     if (kind === 'fresh' && this.lastTransition === kind) kind = 'carry'
     const next = chooseStudy(this.random, this.study.number + 1, this.study.history)
-    this.transition = { kind, next, at: this.time, before, keeper: satelliteAt(this.angleTime) }
-    if (kind !== 'transform') this.mark = undefined
+    this.transition = { kind, next, at: this.time, before }
     this.lastTransition = kind
     this.shape = this.target
     this.target = createShape(this.random, next.family)
@@ -380,11 +353,6 @@ export class Performance {
     // itself has already faded. No visitor positions enter the profile.
     if (move === 'echo' && this.bend) {
       this.ripple = { x: -this.bend.x, y: -this.bend.y, power: 0.58, age: 0 }
-    } else if (this.mark && move === 'shift') {
-      this.target.rise = clamp(this.mark.y * 0.5, -60, 60)
-      this.target.gap = clamp(Math.abs(this.mark.x) * 0.65, 18, 114)
-    } else if (this.mark && move === 'turn') {
-      this.target.tilt = clamp(this.mark.y / (Math.abs(this.mark.x) + 60), -0.3, 0.3)
     }
     this.bend = undefined
     this.gesture = { goal: this.goal, move, before: now, at: this.time, disturbed: false }
@@ -395,7 +363,6 @@ export class Performance {
   step(seconds: number) {
     this.time += seconds
     this.angleTime += seconds * (this.gesture?.move === 'pause' ? 0.14 : 1)
-    if (this.mark && (this.mark.age += seconds) > 8) this.mark = undefined
     if (this.ripple && (this.ripple.age += seconds) > 4) this.ripple = undefined
     if (this.caption && this.time - this.caption.at > 5.8) this.caption = undefined
     const tr = this.transition
@@ -416,7 +383,7 @@ export class Performance {
         }
         this.say(
           {
-            carry: 'I kept the dot. It was the quietest part.',
+            carry: 'I kept one thread of the last drawing.',
             transform: 'I followed the lines somewhere new.',
             fresh: 'This one needed a clean sheet.',
           }[tr.kind],

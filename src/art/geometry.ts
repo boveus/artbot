@@ -25,25 +25,20 @@ export type Shape = {
   transition?: { target: Shape; t: number }
 }
 export type Ripple = Point & { age: number; power: number }
-export type Mark = Point & {
-  age: number
-  type: 'orb' | 'line' | 'triangle' | 'square'
-  size: number
-}
 
 export const TAU = Math.PI * 2
 export const { sin, cos } = Math
 
 // Fixed counts keep a discrete subject (a bird, tile or pendulum) attached
 // to its own position while the learner varies line weight and density.
-function design(draw: typeof fan, width: number, count = 0, fill = 0, guides = 0) {
-  return { draw, width, count, fill, guides }
+function design(draw: typeof fan, width: number, count = 0, fill = 0) {
+  return { draw, width, count, fill }
 }
 
 const designs = {
-  fan: design(fan, 1.38, 0, 0, 1),
-  ribbon: design(fan, 1.38, 0, 0, 1),
-  rosette: design(fan, 1.38, 0, 0, 1),
+  fan: design(fan, 1.38),
+  ribbon: design(fan, 1.38),
+  rosette: design(fan, 1.38),
   terraces: design(terraces, 1.27, 62),
   prism: design(prism, 1.42, 64),
   loom: design(loom, 1.14, 45),
@@ -66,13 +61,12 @@ export function lineCount(shape: Shape, detail: number) {
 
 export function lineStyle(shape: Shape, detail: number) {
   function style(a: Shape) {
-    const { width, count, fill, guides } = designs[a.family]
+    const { width, count, fill } = designs[a.family]
     const weight = count ? 1 + (a.detail - 0.9) * 0.7 : 1
     return {
       width: width * weight * (90 / detail) ** (count ? 0.34 : 0.7),
       fill,
       underlay: a.family === 'chimes' ? 0 : fill,
-      guides,
     }
   }
   const a = style(shape)
@@ -85,7 +79,6 @@ export function lineStyle(shape: Shape, detail: number) {
     // Fully painted areas thin to a wireframe before re-forming.
     fill: fade(a.fill, b.fill),
     underlay: fade(a.underlay, b.underlay),
-    guides: lerp(a.guides, b.guides, t),
   }
 }
 
@@ -278,7 +271,7 @@ export function contours(
   let d = ''
   for (let n = 0; n < segments; n++) {
     const points = contour(shape, side, sample(n, from), time, ripple, sample(n, to))
-    if (progress < 1 && designs[shape.family].guides && !shape.transition) {
+    if (progress < 1 && designs[shape.family].draw === fan && !shape.transition) {
       const sign = side ? 1 : -1
       // Ribbons and rosettes reveal their silhouettes from the first strokes.
       // Fans keep the original two circles unfolding into broad curves.

@@ -1,4 +1,11 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type PointerEvent } from 'react'
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+  type PointerEvent,
+} from 'react'
 import { createRoot } from 'react-dom/client'
 import '@fontsource-variable/dm-sans/wght.css'
 import '@fontsource/ibm-plex-mono/latin-400.css'
@@ -6,10 +13,16 @@ import '@fontsource/instrument-serif/latin-400-italic.css'
 import './style.css'
 import { createRenderer, download, snapshot } from './art/renderer'
 import { intentions, Performance } from './art/performance'
-import { rememberStudy } from './art/studies'
+import { paletteNames, palettes, rememberStudy } from './art/studies'
 
 type Advisor = ReturnType<typeof import('./needle').createAdvisor>
 type ModelState = 'off' | 'loading' | 'ready' | 'failed'
+type Panel = { kind: 'settings' | 'colors' } | { kind: 'save'; image: ReturnType<typeof snapshot> }
+
+function Swatch({ colors }: { colors: string[] }) {
+  const background = `linear-gradient(135deg, ${colors[0]} 49%, ${colors[1]} 51%)`
+  return <span className="swatch" style={{ background }} aria-hidden="true" />
+}
 
 function browserStorage() {
   try {
@@ -52,17 +65,23 @@ function App() {
   const elapsed = useRef(0)
   const [caption, setCaption] = useState('')
   const [about, setAbout] = useState(false)
-  const [save, setSave] = useState<ReturnType<typeof snapshot>>()
+  const [panel, setPanel] = useState<Panel>()
   const [notice, setNotice] = useState('')
-  const [needle, setNeedle] = useState(() => new URLSearchParams(location.search).get('needle') === '1')
+  const [needle, setNeedle] = useState(
+    () => new URLSearchParams(location.search).get('needle') === '1',
+  )
   const [model, setModel] = useState<ModelState>('off')
   const [gentle, setGentle] = useState(() => matchMedia('(prefers-reduced-motion: reduce)').matches)
   const host = useRef<SVGSVGElement>(null)
   const dialog = useRef<HTMLDialogElement>(null)
-  const panel = useRef<HTMLDivElement>(null)
+  const popup = useRef<HTMLDivElement>(null)
   const painter = useRef<ReturnType<typeof createRenderer> | null>(null)
   const advisor = useRef<Advisor | null>(null)
-  const stopped = paused || about || !!save
+  const requested = useRef<Performance['request']>(undefined)
+  const settings = panel?.kind === 'settings'
+  const colors = panel?.kind === 'colors'
+  const saving = panel?.kind === 'save'
+  const stopped = paused || about || saving || colors
 
   useEffect(() => {
     if (storage) rememberStudy(study, storage)
@@ -96,8 +115,12 @@ function App() {
     setModel('loading')
     const timer = window.setTimeout(() => {
       import('./needle')
-        .then(({ createAdvisor }) => {
-          if (active) advisor.current = createAdvisor()
+        .then(async ({ createAdvisor }) => {
+          if (!active) return
+          const worker = createAdvisor()
+          advisor.current = worker
+          const ready = await worker.prepare(intentions)
+          if (active) setModel(ready ? 'ready' : 'failed')
         })
         .catch(() => {
           if (active) setModel('failed')
@@ -117,11 +140,9 @@ function App() {
       engine.learner.save()
       return
     }
-    let active = true
     let last = 0,
       animation = 0,
-      saved = engine.learned,
-      requested = -1
+      saved = engine.learned
     let seconds = -1,
       text = engine.caption?.text ?? '',
       currentStudy = engine.study
@@ -151,14 +172,12 @@ function App() {
       }
       const pending = engine.request
       const worker = advisor.current
-      if (worker && pending && pending.revision !== requested) {
-        requested = pending.revision
+      if (worker && worker.available && pending && pending !== requested.current) {
+        requested.current = pending
         void worker.suggest(pending.text, intentions).then((goal) => {
-          if (!active || advisor.current !== worker) return
-          if (goal) {
-            engine.advise(pending.revision, goal)
-            setModel('ready')
-          } else if (pending.revision === engine.revision) setModel('failed')
+          if (advisor.current !== worker) return
+          if (goal) engine.advise(pending.revision, goal)
+          if (!worker.available) setModel('failed')
         })
       }
     }
@@ -173,7 +192,6 @@ function App() {
     visibility()
     document.addEventListener('visibilitychange', visibility)
     return () => {
-      active = false
       cancelAnimationFrame(animation)
       document.removeEventListener('visibilitychange', visibility)
     }
@@ -189,10 +207,10 @@ function App() {
     return () => window.clearTimeout(id)
   }, [notice])
 
-  function surprise() {
-    setSave(undefined)
-    engine.surprise()
-    if (paused) painter.current?.render(engine.frame())
+  function pickPalette(index: number) {
+    engine.setPalette(index)
+    painter.current?.render(engine.frame())
+    setStudy(engine.study)
   }
 
   function newSeed() {
@@ -203,7 +221,7 @@ function App() {
     setStudy(next.study)
     setCaption('')
     setNotice('')
-    setSave(undefined)
+    setPanel(undefined)
   }
 
   async function toggleFull() {
@@ -219,22 +237,24 @@ function App() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.metaKey || e.altKey || e.ctrlKey || about || e.repeat) return
-      if (e.key === 'Escape') {
-        if (save) setSave(undefined)
-        else if (!document.fullscreenElement) setFull(false)
+      if (e.key === 'Escape' || (colors && e.key.toLowerCase() === 'c')) {
+        if (panel) {
+          popup.current?.querySelector('button')?.focus()
+          setPanel(undefined)
+        } else if (!document.fullscreenElement) setFull(false)
         return
       }
-      if (save) return
+      if (panel) return
       if (e.key === ' ' && !(e.target instanceof HTMLButtonElement)) {
         e.preventDefault()
         setPaused((p) => !p)
       }
-      if (e.key === '?') surprise()
+      if (e.key.toLowerCase() === 'c') setPanel({ kind: 'colors' })
       if (e.key.toLowerCase() === 'n') newSeed()
       if (e.key.toLowerCase() === 'f') void toggleFull()
     }
     const dismiss = (e: Event) => {
-      if (!panel.current?.contains(e.target as Node)) setSave(undefined)
+      if (panel && !popup.current?.contains(e.target as Node)) setPanel(undefined)
     }
     window.addEventListener('keydown', onKey)
     document.addEventListener('pointerdown', dismiss)
@@ -247,19 +267,19 @@ function App() {
   })
 
   async function capture(type: 'svg' | 'png') {
-    if (!save) return
+    if (panel?.kind !== 'save') return
     const name = 'Artbot-' + study.title.replaceAll(' ', '-') + '-' + time
     try {
-      await download(save, name, type)
+      await download(panel.image, name, type)
       setNotice('Saved as ' + type.toUpperCase())
     } catch {
       setNotice('Download failed. Try again.')
     }
-    setSave(undefined)
+    setPanel(undefined)
   }
 
   function touch(e: PointerEvent<SVGSVGElement>) {
-    if (!painter.current || stopped || !e.isPrimary) return
+    if (!painter.current || panel || stopped || !e.isPrimary) return
     const p = painter.current.point(e.clientX, e.clientY)
     if (!engine.nearDrawing(p)) return
     engine.disturb(p, e.buttons || e.pointerType === 'touch' ? 0.68 : 0.28)
@@ -270,6 +290,7 @@ function App() {
       <svg
         ref={host}
         className="drawing"
+        data-model={model}
         role="img"
         aria-label="Live generative art. Moving contours respond to your touch."
         onPointerMove={touch}
@@ -292,6 +313,54 @@ function App() {
           <button className="about" onClick={() => setAbout(true)} aria-label="About Artbot">
             About
           </button>
+          <div ref={settings ? popup : null} className="popup">
+            <button
+              className="settings-button"
+              aria-label="Performance settings"
+              title="Performance settings"
+              aria-expanded={settings}
+              aria-controls={settings ? 'settings' : undefined}
+              onClick={() => setPanel(settings ? undefined : { kind: 'settings' })}
+            >
+              <Icon>
+                <path d="M3 7h3m5 0h10M3 17h10m5 0h3" />
+                <circle cx="8.5" cy="7" r="2.5" />
+                <circle cx="15.5" cy="17" r="2.5" />
+              </Icon>
+            </button>
+            {settings && (
+              <div
+                className="popover settings"
+                id="settings"
+                role="group"
+                aria-label="Performance settings"
+              >
+                <button role="switch" aria-checked={gentle} onClick={() => setGentle(!gentle)}>
+                  Gentle motion
+                </button>
+                <button
+                  role="switch"
+                  aria-checked={needle}
+                  aria-describedby="needle-detail"
+                  onClick={() => {
+                    engine.invalidate()
+                    setNeedle(!needle)
+                  }}
+                >
+                  Needle 3
+                </button>
+                <p id="needle-detail" role="status">
+                  {!needle
+                    ? 'Suggests artistic directions on this device. First use downloads 35 MB from Hugging Face.'
+                    : model === 'ready'
+                      ? 'Needle is running locally.'
+                      : model === 'failed'
+                        ? 'Needle is unavailable. The local learner is drawing.'
+                        : 'Preparing Needle on this device…'}
+                </p>
+              </div>
+            )}
+          </div>
         </div>
       </header>
       <footer>
@@ -325,37 +394,73 @@ function App() {
                   d="M6 3.9Q6 3 7 3.5L20 11.2Q21 12 20 12.8L7 20.5Q6 21 6 20.1Z"
                 />
               ) : (
-                <path fill="currentColor" stroke="none" d="M5.8 5h4.1v14H5.8zM14.1 5h4.1v14h-4.1z" />
+                <path
+                  fill="currentColor"
+                  stroke="none"
+                  d="M5.8 5h4.1v14H5.8zM14.1 5h4.1v14h-4.1z"
+                />
               )}
             </Icon>
           </button>
-          <button className="control" aria-label="New seed" data-tip="New seed (N)" onClick={newSeed}>
+          <button
+            className="control"
+            aria-label="New seed"
+            data-tip="New seed (N)"
+            onClick={newSeed}
+          >
             <Icon>
               <path d="M3 6h2.5c5.8 0 7.2 12 13 12H21m-3-3 3 3-3 3M3 18h2.5c2 0 3.4-1.4 4.7-3.2M14 9.2C15.3 7.4 16.6 6 18.5 6H21m-3-3 3 3-3 3" />
             </Icon>
           </button>
-          <button
-            className="control mystery"
-            aria-label="Introduce a surprise"
-            data-tip="Surprise me"
-            onClick={surprise}
-          >
-            ?
-          </button>
-          <div ref={panel} className="save">
+          <div ref={colors ? popup : null} className="popup">
+            <button
+              className="control"
+              aria-label="Color palette"
+              aria-expanded={colors}
+              aria-controls={colors ? 'colors' : undefined}
+              aria-keyshortcuts="C"
+              data-tip="Color palette (C)"
+              onClick={() => setPanel(colors ? undefined : { kind: 'colors' })}
+            >
+              <Swatch colors={study.colors} />
+            </button>
+            {colors && (
+              <div className="popover colors" id="colors" role="group" aria-label="Color palette">
+                <p aria-live="polite">{paletteNames[palettes.indexOf(study.colors)]}</p>
+                <div className="swatches">
+                  {palettes.map((pair, i) => (
+                    <button
+                      key={i}
+                      aria-label={'Palette ' + (i + 1)}
+                      aria-description={paletteNames[i]}
+                      title={paletteNames[i]}
+                      aria-pressed={pair === study.colors}
+                      autoFocus={pair === study.colors}
+                      onClick={() => pickPalette(i)}
+                    >
+                      <Swatch colors={pair} />
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+          <div ref={saving ? popup : null} className="popup">
             <button
               className="control"
               aria-label="Save artwork"
-              aria-expanded={!!save}
+              aria-expanded={saving}
               data-tip="Save artwork"
-              onClick={() => setSave(save ? undefined : snapshot(host.current!))}
+              onClick={() =>
+                setPanel(saving ? undefined : { kind: 'save', image: snapshot(host.current!) })
+              }
             >
               <Icon>
                 <path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5" />
               </Icon>
             </button>
-            {save && (
-              <div className="formats">
+            {saving && (
+              <div className="popover formats">
                 <button onClick={() => void capture('png')}>Save as PNG</button>
                 <button onClick={() => void capture('svg')}>Save as SVG</button>
               </div>
@@ -369,7 +474,9 @@ function App() {
           >
             <Icon>
               <path
-                d={full ? 'M3 9h6V3m6 0v6h6M3 15h6v6m6 0v-6h6' : 'M4 9V4h5m6 0h5v5M4 15v5h5m6 0h5v-5'}
+                d={
+                  full ? 'M3 9h6V3m6 0v6h6M3 15h6v6m6 0v-6h6' : 'M4 9V4h5m6 0h5v5M4 15v5h5m6 0h5v-5'
+                }
               />
             </Icon>
           </button>
@@ -392,33 +499,19 @@ function App() {
           <div className="number">About Artbot</div>
           <h2 id="about-title">Living geometry</h2>
           <p>
-            Artbot is an artist that lives in your browser. It draws, watches how the shapes meet, and
-            learns which movements to try again. Each visit starts a new drawing with the habits it
-            picked up here.
+            Artbot is an artist that lives in your browser. It draws, watches how the shapes meet,
+            and learns which movements to try again. Each visit starts a new drawing with the habits
+            it picked up here.
           </p>
           <p>
-            Move your pointer or touch a curve to bend it. Press <strong>?</strong> to add a surprise.
-            Use the shuffle button or press <strong>N</strong> to start a new drawing.
+            Move your pointer or touch a curve to bend it. Choose the two-tone circle or press
+            <strong> C</strong> to try other colors on the same drawing. Use the shuffle button or
+            press <strong>N</strong> for a new drawing.
           </p>
-          <div className="options">
-            <label>
-              <input type="checkbox" checked={gentle} onChange={(e) => setGentle(e.target.checked)} />
-              Gentler motion
-            </label>
-            <label>
-              <input type="checkbox" checked={needle} onChange={(e) => setNeedle(e.target.checked)} />
-              Try Needle 3 <span>Experimental</span>
-            </label>
-            <p role="status">
-              {!needle
-                ? 'An optional 35 MB download from Hugging Face. It suggests artistic directions on your device.'
-                : model === 'ready'
-                  ? 'Needle is running locally.'
-                  : model === 'failed'
-                    ? 'Needle is unavailable. The local learner is drawing.'
-                    : 'Close this panel to let Needle join the performance.'}
-            </p>
-          </div>
+          <p>
+            Use the sliders next to About to slow the motion or let Needle 3 suggest artistic
+            directions.
+          </p>
           <div className="signature">An experiment by Brandon Stewart</div>
         </section>
       </dialog>

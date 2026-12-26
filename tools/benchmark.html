@@ -93,7 +93,7 @@
   <main></main>
   <footer>
     SVG drawing updates per second. Intervals in milliseconds. Slow frames exceed 33.3 ms. Peak counts
-    both fans, sampled once per second. Keep this tab visible.
+    both paths, sampled once per second. Keep this tab visible.
   </footer>
   <script>
     const query = new URLSearchParams(location.search)
@@ -172,7 +172,7 @@
       frame.addEventListener('load', () => {
         observer?.disconnect()
         observer = new MutationObserver((records) => {
-          // Both fans and the decorative orbits update synchronously. Count the batch once.
+          // Both paths update synchronously. Count the batch once.
           if (records.some((r) => r.target.closest('svg.drawing'))) updateFrame()
         })
         observer.observe(frame.contentDocument.documentElement, {
@@ -188,17 +188,18 @@
       }).observe(panel.querySelector('.preview'))
 
       return (elapsed) => {
-        const paths = frame.contentDocument.querySelectorAll('svg.drawing path[stroke]')
+        const drawing = frame.contentDocument.querySelector('svg.drawing')
+        const paths = drawing?.querySelectorAll('path[stroke]') ?? []
         let count = 0
         for (const path of paths) count += (path.getAttribute('d')?.match(/M/g) || []).length
         full.peak = Math.max(full.peak, count)
         latest.peak = count
         if (elapsed <= 60000) first.peak = Math.max(first.peak, count)
         if (elapsed > duration - 60000) last.peak = Math.max(last.peak, count)
-        const model = needle ? frame.contentDocument.querySelector('.options p')?.textContent : ''
+        const model = drawing?.dataset.model
         if (initial.length)
           status.textContent =
-            'First drawing updates (ms) · ' + initial.join(' / ') + (model ? ' · ' + model : '')
+            'First drawing updates (ms) · ' + initial.join(' / ') + (model ? ' · Needle ' + model : '')
         body.innerHTML =
           row('Latest', latest, elapsed - since) +
           row('Overall', full, elapsed) +

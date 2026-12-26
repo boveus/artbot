@@ -2,9 +2,9 @@
 
 ## Decision
 
-Ship the local learner as the default when the site is ready for publication. Leave **Try Needle 3** in About. The model changed the drawing and ran smoothly on this Mac. It favored keeping two forms close together, which made it less likely to break a pattern.
+The local learner draws by default. Open **Performance settings** to enable Needle 3 or change the motion setting, which follows the system preference initially. Use the palette picker to change the inks.
 
-The `artbot-live` source branch started at `6f935fb`. These pre-release checks used loopback servers and the 2018 Pages snapshot at `9c4570a`.
+The results below come from earlier builds, before the palette picker and the change to carrying one drawing layer into the next study. Needle ran smoothly on the test Mac and favored keeping two forms close together, which made it less likely to break a pattern. The `artbot-live` branch started at `6f935fb`. The original release checks used loopback servers and the 2018 Pages snapshot at `9c4570a`.
 
 ## What the model contributes
 
@@ -16,11 +16,17 @@ The browser adapter is [cactus-needle 0.3.0](https://github.com/afshinm/cactus-n
 
 ## Matched comparison
 
-Run `npm run review` and open `review/index.html`. Each of twelve seeds has two 45-second performances. Both begin with an empty profile and get the same timed input. Four pairs have no intervention, four have a bend at 18 seconds, and four have a mystery mark at 2 seconds. Captions are off. The player replays the recorded intentions, so the finished HTML works offline. Pick A, B or Tie and go to the next pair. The player reveals the identities after all twelve choices. A new run replaces and reshuffles the pairs.
+Run `npm run review` and open `review/index.html`. Each of twelve seeds has two 45-second performances. Both begin with an empty profile and get the same timed input. Four pairs have no intervention, four have a bend on the left at 18 seconds, and four have a bend on the right at 8 seconds.
+
+The player replays the recorded intentions without captions and works offline. Pick A, B or Tie and go to the next pair. The player reveals the identities after all twelve choices. A new run replaces and reshuffles the pairs.
+
+### Earlier comparisons
+
+These runs used a mystery mark at 2 seconds in place of the current bend on the right.
 
 In a first blind visual review of **stills at second 40**, the assistant preferred six compositions with Needle, five with the learner alone and called one a tie. The review emphasized the gap between the shapes, balance and negative space. This was one initial screening before later changes to the geometry and how the artist measures gaps. It did not meet the proposed eight-win threshold. No independent human viewing of the full clips has been recorded.
 
-The following counts come from a new run with the updated engine. All 42 model requests returned a valid intention, 36 reached a decision boundary, and 11 of 12 pairs differed at the 40-second capture. Both versions repeated the previous gesture 10 times across 73 adjacent gestures.
+The following counts come from a second run after the gap measurement changed. All 42 model requests returned a valid intention, 36 reached a decision boundary, and 11 of 12 pairs differed at the 40-second capture. Both versions repeated the previous gesture 10 times across 73 adjacent gestures.
 
 | Intention adopted | Learner alone | With Needle |
 | --- | ---: | ---: |
@@ -42,7 +48,9 @@ Two production performances ran concurrently in the Mac in-app browser. Each had
 
 The [benchmark](../tools/benchmark.html) counts batches of SVG path mutations. Both frames share a browser scheduler. It measures drawing updates and cannot establish how many frames reached the display. Browser heap measurements were unavailable. The [separate ten-minute simulations](soak.md) check geometry, Node heap and decisions across 108,000 frames at desktop and phone detail.
 
-To reproduce in a disposable preview, run the following commands and open the printed base URL with `benchmark.html` appended. The default comparison requests Needle. Append `?solo` to test the learner alone or `?solo&needle=1` to test the model alone with its learner. Keep the tab visible until the report freezes. Rebuild before publishing to remove the test page.
+To test the current build in a disposable preview, run the following commands and open the printed base URL with `benchmark.html` appended. The default comparison requests Needle for the second drawing. Append `?solo` for the learner alone or `?solo&needle=1` for a single drawing with Needle requested.
+
+Keep the tab visible until the report freezes. The benchmark reads `data-model` on each drawing. Check for **Needle ready** before treating a run as a model test. The learner handles the drawing when the state is `off`, `loading` or `failed`. Rebuild before publishing to remove the test page.
 
 ```sh
 npm run build
@@ -50,7 +58,7 @@ cp tools/benchmark.html dist/
 npm run preview -- --host 127.0.0.1
 ```
 
-## Other checks
+## Other checks on the earlier build
 
 - A clean install from the lockfile with Node 24.24.0 and npm 11.12.1 passed all 39 tests, strict TypeScript checks, production build and generation of notices. The main JavaScript bundle was about 80 kB gzipped. The optional worker, runtime and model load separately.
 - Simulations covered deterministic replays, saved and damaged profiles, blocked storage, interrupted actions, movement near a curve, cancellation, mark expiry, captions, all three transitions, stale answers, worker failure and bounded path sizes. Under `npm run dev`, open `/artbot/tools/studies.html` to inspect nine reproducible studies from seed 1298.

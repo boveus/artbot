@@ -12,8 +12,7 @@ const vite = await createServer({
   optimizeDeps: { noDiscovery: true },
 })
 const { Performance, intentions } = await vite.ssrLoadModule('/src/art/performance.ts')
-const { contours, sin } = await vite.ssrLoadModule('/src/art/geometry.ts')
-const { clamp } = await vite.ssrLoadModule('/src/art/random.ts')
+const { inkLayer } = await vite.ssrLoadModule('/src/art/renderer.ts')
 await vite.close()
 
 function heapMiB() {
@@ -37,22 +36,13 @@ async function run(fps, detail, advisor) {
     peak = 0,
     gestures = 0
   for (let i = 0; i < ms.length; i++) {
-    if (i % (43 * fps) === 2 * fps) scene.surprise()
+    if (i % (43 * fps) === 8 * fps) scene.disturb({ x: 154, y: -84 }, 0.68)
     if (i % (37 * fps) === 18 * fps) scene.disturb({ x: -123, y: 66 }, 0.8)
     const transition = scene.transition
     const start = performance.now()
     scene.step(1 / fps)
-    const { shape, time, growth, ripple } = scene.frame()
-    const paths = [0, 1].map((side) =>
-      contours(
-        shape,
-        side,
-        time,
-        detail,
-        clamp(growth + (1 - side) * 0.055 * sin(growth * Math.PI)),
-        ripple,
-      ),
-    )
+    const frame = scene.frame()
+    const paths = [0, 1].map((side) => inkLayer(frame, side, detail).d)
     ms[i] = performance.now() - start
 
     const drawing = paths.join('')

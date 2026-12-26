@@ -1,24 +1,27 @@
 import { families, type Family } from './geometry'
 
 // Keep the original ink pairs first so earlier visitors retain their history.
-export const palettes = [
-  ['#113ac2', '#f13717'],
-  ['#007c82', '#ee5024'],
-  ['#48248d', '#de2852'],
-  ['#143ba6', '#dc8114'],
-  ['#1c359a', '#bd2752'],
-  ['#005e62', '#973c99'],
-  ['#26232a', '#e74a22'],
-  ['#22493e', '#bd8421'],
-  ['#402354', '#d36a32'],
-  ['#172d52', '#199590'],
-  ['#9c2938', '#262f39'],
-  ['#c33322', '#d58c15'],
-  ['#3c1c94', '#2b84c0'],
-  ['#253829', '#799638'],
-  ['#303138', '#837258'],
-  ['#006452', '#d23c72'],
+const inks = [
+  { name: 'Ultramarine & vermilion', colors: ['#113ac2', '#f13717'] },
+  { name: 'Teal & tangerine', colors: ['#007c82', '#ee5024'] },
+  { name: 'Violet & rose', colors: ['#48248d', '#de2852'] },
+  { name: 'Cobalt & ochre', colors: ['#143ba6', '#dc8114'] },
+  { name: 'Indigo & raspberry', colors: ['#1c359a', '#bd2752'] },
+  { name: 'Petrol & orchid', colors: ['#005e62', '#973c99'] },
+  { name: 'Charcoal & poppy', colors: ['#26232a', '#e74a22'] },
+  { name: 'Pine & gold', colors: ['#22493e', '#bd8421'] },
+  { name: 'Aubergine & copper', colors: ['#402354', '#d36a32'] },
+  { name: 'Navy & turquoise', colors: ['#172d52', '#199590'] },
+  { name: 'Carmine & slate', colors: ['#9c2938', '#262f39'] },
+  { name: 'Brick & saffron', colors: ['#c33322', '#d58c15'] },
+  { name: 'Iris & azure', colors: ['#3c1c94', '#2b84c0'] },
+  { name: 'Forest & leaf', colors: ['#253829', '#799638'] },
+  { name: 'Graphite & umber', colors: ['#303138', '#837258'] },
+  { name: 'Emerald & magenta', colors: ['#006452', '#d23c72'] },
 ]
+export const palettes = inks.map((ink) => ink.colors)
+export const paletteNames = inks.map((ink) => ink.name)
+
 const titles: Record<Family, string[]> = {
   fan: ['Between Two Lines', 'A Change of Air', 'Quiet Friction'],
   ribbon: ['After the Bend', 'Countercurrent', 'A Narrow Escape'],
@@ -59,6 +62,19 @@ export function rememberStudy(study: Study, storage: Store) {
 
 function isPalette(value: number) {
   return Number.isInteger(value) && value >= 0 && value < palettes.length
+}
+
+export function recolorStudy(study: Study, index: number): Study {
+  if (!isPalette(index) || study.colors === palettes[index]) return study
+  // Previewing several pairs still counts as a single study.
+  return {
+    ...study,
+    colors: palettes[index],
+    history: {
+      ...study.history,
+      palettes: [...study.history.palettes.slice(0, -1), index],
+    },
+  }
 }
 
 export function recentStudies(storage?: Store): History {

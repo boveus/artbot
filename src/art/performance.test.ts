@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { Intention, Observation, Transition } from '../learning'
-import { contour, contours, families } from './geometry'
+import { contour, families } from './geometry'
+import { inkLayer } from './renderer'
 import { observe, Performance, summarize, type Frame } from './performance'
 import { palettes, rememberStudy } from './studies'
 
@@ -13,7 +14,7 @@ function until(art: Performance, reached: () => boolean, limit = 15) {
 }
 
 function path(frame: Frame, side = 0, detail = 40) {
-  return contours(frame.shape, side, frame.time, detail, frame.growth, frame.ripple)
+  return inkLayer(frame, side, detail).d
 }
 
 // Each fan is a compound path. Each contour must close after four cubics.
@@ -47,16 +48,23 @@ describe('live decisions', () => {
     expect(art.frame().ripple).toBeUndefined()
   })
 
-  it('can make room for a mystery mark on its next shift', () => {
+  it('changes the inks without changing a line, advancing time or resetting the artist', () => {
     const art = new Performance(77)
-    vi.spyOn(art.learner, 'chooseMove').mockReturnValue('shift')
-    art.step(2)
-    art.surprise()
-    const { x, y } = art.frame().mark!
-    until(art, () => !!art.gesture)
-    art.step(4.2)
-    expect(art.frame().shape.gap).toBeCloseTo(Math.min(114, Math.max(18, Math.abs(x) * 0.65)))
-    expect(art.frame().shape.rise).toBeCloseTo(Math.min(60, Math.max(-60, y * 0.5)))
+    until(art, () => !!art.request)
+    const { study, request, learner } = art
+    const original = art.frame()
+    for (const [index, colors] of palettes.entries()) {
+      art.setPalette(index)
+      expect(art.frame()).toEqual({ ...original, colors })
+      expect(art.study).toMatchObject({
+        number: study.number,
+        title: study.title,
+        history: { families: study.history.families, palettes: [index] },
+      })
+      expect(art.request).toBe(request)
+      expect(art.learner).toBe(learner)
+    }
+    expect(new Performance(77, undefined, art).study.colors).not.toEqual(art.study.colors)
   })
 
   it('distinguishes a small overlap from a near miss', () => {
@@ -72,7 +80,7 @@ describe('live decisions', () => {
       for (let i = 1; i <= 600; i++) {
         art.step(0.2)
         if (i === 44) art.disturb({ x: 50, y: -12 }, 0.36)
-        if (i === 135) art.surprise()
+        if (i === 135) art.setPalette(3)
         if (art.request) art.advise(art.request.revision, 'open')
         if (i % 25 === 0) {
           snapshots.push({
@@ -119,13 +127,13 @@ describe('live decisions', () => {
     expect(art.suggestionsUsed).toBe(0)
   })
 
-  it('invalidates pending advice for a surprise even during a pointer burst', () => {
+  it('drops an accepted suggestion when the advisor is switched off', () => {
     const art = new Performance(27)
     art.step(1.1)
     art.disturb({ x: 0, y: 0 }, 0.2)
     art.step(0.01)
     art.advise(art.request!.revision, 'echo')
-    art.surprise()
+    art.invalidate()
     until(art, () => !!art.gesture)
     expect(art.suggestionsUsed).toBe(0)
   })
@@ -138,7 +146,6 @@ describe('live decisions', () => {
     const original = path(art.frame())
     art.disturb({ x: -120, y: 30 }, 0.7)
     expect(path(art.frame())).not.toBe(original)
-    expect(art.frame().mark).toBeUndefined()
     until(art, () => art.gesture !== interrupted)
     expect(art.frame().ripple).toBeUndefined()
     expect(learn).not.toHaveBeenCalled()
@@ -155,17 +162,11 @@ describe('live decisions', () => {
     expect(art.learned).toBe(1)
   })
 
-  it('adds one mystery mark at the disturbance and retires both effects', () => {
+  it('ignores invalid palette choices', () => {
     const art = new Performance(11)
-    art.surprise()
-    const { mark, ripple } = art.frame()
-    expect(mark).toMatchObject({ age: 0, x: ripple?.x, y: ripple?.y })
-    expect(['orb', 'line', 'square', 'triangle']).toContain(mark?.type)
-    art.step(4.25)
-    expect(art.frame().mark).toBeDefined()
-    expect(art.frame().ripple).toBeUndefined()
-    art.step(4)
-    expect(art.frame().mark).toBeUndefined()
+    const original = art.study
+    for (const invalid of [-1, palettes.length, 0.5, NaN]) art.setPalette(invalid)
+    expect(art.study).toBe(original)
   })
 })
 
@@ -208,7 +209,7 @@ describe('changing compositions', () => {
   it('starts a complete new drawing without carrying over an interruption or losing learning', () => {
     const current = new Performance(138)
     until(current, () => !!current.transition, 100)
-    current.surprise()
+    current.disturb({ x: 37, y: 25 }, 0.5)
     const next = new Performance(252, undefined, current)
     expect(next.learner).toBe(current.learner)
     expect(next.study.number).toBe(current.study.number + 1)
@@ -219,7 +220,7 @@ describe('changing compositions', () => {
     expect(next.frame()).toMatchObject({
       growth: 1,
       opacity: 1,
-      mark: undefined,
+      carry: false,
       ripple: undefined,
     })
     expect(path(next.frame()).length).toBeGreaterThan(0)
@@ -243,14 +244,17 @@ describe('changing compositions', () => {
     vi.spyOn(art.learner, 'chooseTransition').mockReturnValue(kind)
     const learn = vi.spyOn(art.learner, 'learnTransition')
     until(art, () => !!art.transition, 100)
-    const { before, keeper, next } = art.transition!
+    const { before, next } = art.transition!
     expect(art.request).toBeUndefined()
     expect(art.gesture).toBeUndefined()
     art.step(2.85)
     const mid = art.frame()
     expect(mid.opacity).toBe(kind === 'transform' ? 1 : 0)
-    expect(mid.satelliteOpacity).toBe(kind === 'fresh' ? 0 : 1)
-    if (kind === 'carry') expect(mid.satellite).toEqual(keeper)
+    expect(mid.carry).toBe(kind === 'carry')
+    expect(inkLayer(mid, 0, 90).opacity).toBe(kind === 'fresh' ? 0 : 1)
+    expect(inkLayer(mid, 1, 90).opacity).toBe(mid.opacity)
+    expect(path(mid).length > 0).toBe(kind !== 'fresh')
+    expect(path(mid, 1).length > 0).toBe(kind === 'transform')
     expect(art.study).toEqual(initial)
     expect(learn).not.toHaveBeenCalled()
     until(art, () => !art.transition)
@@ -263,6 +267,18 @@ describe('changing compositions', () => {
     expect(art.frame().shape.family).not.toBe(initial.family)
     expect(next.colors).not.toEqual(initial.colors)
     until(art, () => !!art.gesture)
+  })
+
+  it('keeps a palette chosen during a transition when the next drawing takes over', () => {
+    const art = new Performance(18)
+    until(art, () => !!art.transition, 100)
+    art.step(1.5)
+    const frame = art.frame()
+    art.setPalette(3)
+    expect(art.frame()).toEqual({ ...frame, colors: palettes[3] })
+    until(art, () => !art.transition)
+    expect(art.frame().colors).toBe(palettes[3])
+    expect(art.study.history.palettes.at(-1)).toBe(3)
   })
 
   it('resists consecutive resets and skips a transition score interrupted by touch', () => {
@@ -296,7 +312,7 @@ describe('a long performance', () => {
     let lastCaption = { at: -Infinity, text: '' }
     let longestPath = 0
     for (let i = 1; i <= 600 * 60; i++) {
-      if (i % (60 * 43) === 0) art.surprise()
+      if (i % (60 * 43) === 0) art.disturb({ x: 80, y: -30 }, 0.85)
       const gesture = art.gesture
       const transition = art.transition
       art.step(1 / 60)
@@ -312,21 +328,15 @@ describe('a long performance', () => {
       if (i % 120 !== 0) continue
       if (art.time - lastCaption.at > 6) expect(art.caption).toBeUndefined()
       const frame = art.frame()
-      const measurements = [
-        ...Object.values(observe(frame, 0)),
-        frame.opacity,
-        frame.growth,
-        frame.satelliteOpacity,
-      ]
+      const measurements = [...Object.values(observe(frame, 0)), frame.opacity, frame.growth]
       expect(measurements.every((n) => n >= 0 && n <= 1)).toBe(true)
-      expect(Number.isFinite(frame.satellite.x + frame.satellite.y)).toBe(true)
       for (const side of [0, 1]) {
         const d = path(frame, side, 200)
         const segments = d.split('Z')
         expect(segments.pop()).toBe('')
         expect(segments.every(validContour)).toBe(true)
         longestPath = Math.max(longestPath, segments.length)
-        expect(segments.length > 0).toBe(frame.growth > 0)
+        expect(segments.length > 0).toBe(frame.growth > 0 || (frame.carry && side === 0))
       }
     }
     expect(longestPath).toBeLessThanOrEqual(124)
