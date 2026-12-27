@@ -73,6 +73,53 @@ describe('Needle scene adviser', () => {
     expect(model.close).toHaveBeenCalledTimes(1)
   })
 
+  it.each([
+    { operation: 'prepare', ms: 90_000, fallback: false },
+    { operation: 'suggest', ms: 5_000, fallback: null },
+  ])(
+    'abandons a stalled $operation and ignores late errors',
+    async ({ operation, ms, fallback }) => {
+      vi.useFakeTimers()
+      try {
+        const model = fakeModel()
+        let fail!: (error: Error) => void
+        model.embed.mockReturnValueOnce(
+          new Promise((_, reject) => {
+            fail = reject
+          }),
+        )
+        model.close.mockRejectedValueOnce(new Error('Worker gone'))
+        const advisor = createSceneAdvisor(model)
+        const result =
+          operation === 'prepare'
+            ? advisor.prepare(['hold', 'open'])
+            : advisor.suggest('A crowd', ['open'])
+        await vi.advanceTimersByTimeAsync(ms - 1)
+        expect(model.close).not.toHaveBeenCalled()
+        await vi.advanceTimersByTimeAsync(1)
+        expect(await result).toBe(fallback)
+        expect(advisor.available).toBe(false)
+        expect(await advisor.suggest('A new line', ['echo'])).toBeNull()
+        fail(new Error('Late worker reply'))
+        expect(model.embed).toHaveBeenCalledTimes(1)
+        expect(model.close).toHaveBeenCalledTimes(1)
+        expect(vi.getTimerCount()).toBe(0)
+      } finally {
+        vi.useRealTimers()
+      }
+    },
+  )
+
+  it('releases a stalled call immediately when switched off', async () => {
+    const model = fakeModel()
+    model.embed.mockReturnValueOnce(new Promise(() => {}))
+    const advisor = createSceneAdvisor(model)
+    const pending = advisor.prepare(['open'])
+    advisor.dispose()
+    expect(await pending).toBe(false)
+    expect(model.close).toHaveBeenCalledTimes(1)
+  })
+
   it('leaves empty, degenerate and tied decisions to the learner', async () => {
     const model = fakeModel()
     const advisor = createSceneAdvisor(model)

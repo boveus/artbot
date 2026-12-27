@@ -5,7 +5,7 @@ import type { Intention } from '../learning'
 // Artbot supplies the artistic response associated with each example.
 const examples: Record<Intention, string> = {
   hold: 'Two forms almost touch. A narrow gap keeps them apart.',
-  echo: 'A visitor just bent a line. A new curve appears.',
+  echo: 'A wave runs through the lines. A new bend appears in the drawing.',
   open: 'Forms overlap. The canvas is crowded with dense lines.',
   break: 'A symmetrical pattern repeats. The curves are nearly identical.',
 }
@@ -30,14 +30,34 @@ function similarity(a: Float32Array, b: Float32Array) {
 
 export function createSceneAdvisor(model: Embedder) {
   const references = new Map<Intention, Float32Array>()
-  let busy = false
+  let cancel: (() => void) | undefined
   let disposed = false
 
   function dispose() {
     if (disposed) return
     disposed = true
+    cancel?.()
     references.clear()
     void model.close().catch(() => {})
+  }
+
+  // Bound the whole operation, including uncached references. A stalled
+  // worker may never settle its outstanding calls, even after close().
+  async function run<T>(ms: number, fallback: T, work: () => Promise<T>): Promise<T> {
+    if (disposed || cancel) return fallback
+    const stopped = new Promise<T>((resolve) => {
+      cancel = () => resolve(fallback)
+    })
+    const timer = setTimeout(dispose, ms)
+    try {
+      return await Promise.race([stopped, work()])
+    } catch {
+      dispose()
+      return fallback
+    } finally {
+      clearTimeout(timer)
+      cancel = undefined
+    }
   }
 
   async function reference(key: Intention) {
@@ -51,29 +71,21 @@ export function createSceneAdvisor(model: Embedder) {
   // Start the optional download when the visitor chooses Needle, even when
   // the performance is paused or the next decision is still a minute away.
   async function prepare(options: Intention[]) {
-    if (disposed || busy) return false
-    busy = true
-    try {
+    return run(90_000, false, async () => {
       for (const key of options) {
         await reference(key)
         if (disposed) return false
       }
       return true
-    } catch {
-      dispose()
-      return false
-    } finally {
-      busy = false
-    }
+    })
   }
 
   async function suggest(summary: string, options: Intention[]): Promise<Intention | null> {
     // Never queue a backlog of old scenes behind a download or inference.
-    if (disposed || busy || !summary.trim()) return null
+    if (!summary.trim()) return null
     const allowed = [...new Set(options)].filter((key) => Object.hasOwn(examples, key))
     if (!allowed.length) return null
-    busy = true
-    try {
+    return run(5_000, null, async () => {
       const scene = await model.embed(summary)
       if (disposed) return null
       let best: Intention | null = null
@@ -91,14 +103,7 @@ export function createSceneAdvisor(model: Embedder) {
         }
       }
       return best
-    } catch {
-      // Offline, denied, corrupted, or unavailable workers should never
-      // repeatedly attempt the model download during the same performance.
-      dispose()
-      return null
-    } finally {
-      busy = false
-    }
+    })
   }
 
   return {
@@ -106,7 +111,7 @@ export function createSceneAdvisor(model: Embedder) {
     dispose,
     prepare,
     get available() {
-      return !disposed && !busy
+      return !disposed && !cancel
     },
   }
 }

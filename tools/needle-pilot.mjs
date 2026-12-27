@@ -34,17 +34,25 @@ function still(frame) {
     const { d, fill, fillOpacity, stroke, opacity } = inkLayer(frame, side, 90, style)
     return `<path d="${d}" fill="${fill}" fill-opacity="${fillOpacity}" stroke="${stroke}" stroke-width="${style.width}" stroke-linejoin="round" opacity="${opacity}"/>`
   })
-  return `<rect x="-565" y="-395" width="1130" height="790" fill="${frame.paper}"/>` + paths.join('')
+  return (
+    `<rect x="-565" y="-395" width="1130" height="790" fill="${frame.paper}"/>` + paths.join('')
+  )
 }
 
 // Apply the same timed bend to both drawings during recording and replay.
-function advance(scene, tick, input, fps, goal) {
+function advance(scene, tick, input, fps, advice) {
   if (input === 'bend' && tick === 8 * fps) scene.disturb({ x: 154, y: -84 }, 0.68)
   if (input === 'ripple' && tick === 18 * fps) scene.disturb({ x: -123, y: 66 }, 0.8)
-  const revision = scene.revision
-  if (goal) scene.advise(revision, goal)
   scene.step(1 / fps)
-  if (scene.gesture && scene.revision !== revision) return scene.goal
+  // Reading request opens the pending decision. Only a recorded reply needs it.
+  if (advice) {
+    if (scene.request?.revision !== advice[0]) throw new Error('Unexpected reply at tick ' + tick)
+    scene.advise(...advice)
+  }
+}
+
+function gestureAt(scene, tick) {
+  return { tick, goal: scene.goal, move: scene.gesture.move, directed: scene.gesture.directed }
 }
 
 async function run(seed, input, advisor) {
@@ -64,32 +72,42 @@ async function run(seed, input, advisor) {
   let image
   for (let tick = 1; tick <= fps * duration; tick++) {
     const previous = scene.gesture
-    const goal = advance(scene, tick, input, fps)
-    if (goal) decisions[tick] = goal
-    const request = scene.request
+    advance(scene, tick, input, fps)
+    const request = advisor && scene.request
     if (request && request.revision !== revision) {
       revision = request.revision
+      const options = request.options ?? intentions
       const start = performance.now()
-      const intent = advisor ? await advisor.suggest(request.text, intentions) : null
-      const latencyMs = advisor ? performance.now() - start : null
-      if (advisor && !intentions.includes(intent)) throw new Error('Needle failed on ' + request.text)
-      if (intent) scene.advise(revision, intent)
+      const intent = await advisor.suggest(request.text, options)
+      const latencyMs = performance.now() - start
+      if (!options.includes(intent)) throw new Error('Needle failed on ' + request.text)
+      decisions[tick] = [revision, intent]
+      scene.advise(...decisions[tick])
       requests.push({ tick, ...request, intent, latencyMs })
     }
     if (scene.gesture && scene.gesture !== previous) {
-      gestures.push({ tick, goal: scene.goal, move: scene.gesture.move })
+      gestures.push(gestureAt(scene, tick))
     }
     if (tick === capture * fps) image = still(scene.frame())
   }
-  // Reapply only the chosen goals in both arms. Playback requires no
-  // model, network or browser storage.
+  // Replay only actual replies. The learner derives its own goals in both
+  // recordings, including when an intervention invalidates pending advice.
   const replay = new Performance(seed)
+  const replayGestures = []
   for (let tick = 1; tick <= fps * duration; tick++) {
+    const previous = replay.gesture
     advance(replay, tick, input, fps, decisions[tick])
-    if (tick === capture * fps && still(replay.frame()) !== image) throw new Error('Capture mismatch')
+    if (replay.gesture && replay.gesture !== previous) replayGestures.push(gestureAt(replay, tick))
+    if (tick === capture * fps && still(replay.frame()) !== image)
+      throw new Error('Capture mismatch')
   }
-  if (JSON.stringify(replay.frame()) !== JSON.stringify(scene.frame()))
-    throw new Error('Replay mismatch')
+  if (
+    replay.suggestionsUsed !== scene.suggestionsUsed ||
+    JSON.stringify(replayGestures) !== JSON.stringify(gestures) ||
+    JSON.stringify(replay.frame()) !== JSON.stringify(scene.frame())
+  ) {
+    throw new Error('Replay mismatch for seed ' + seed)
+  }
   return {
     image,
     decisions,
@@ -109,7 +127,7 @@ function pair(id, panels) {
   </svg>`
 }
 
-function player(items, fps, duration, advance, Performance, createRenderer) {
+function player(items, fps, duration, advance, Performance, createRenderer, labeled) {
   const get = (id) => document.getElementById(id)
   const renderers = ['a', 'b'].map((id) => createRenderer(get(id)))
   const picker = get('pair'),
@@ -126,9 +144,24 @@ function player(items, fps, duration, advance, Performance, createRenderer) {
     }
     while (tick < target) {
       tick++
-      scenes.forEach((scene, i) => advance(scene, tick, current.input, fps, current.panels[i][tick]))
+      scenes.forEach((scene, i) =>
+        advance(scene, tick, current.input, fps, current.panels[i][tick]),
+      )
     }
-    renderers.forEach((renderer, i) => renderer.render(scenes[i].frame()))
+    renderers.forEach((renderer, i) => {
+      const scene = scenes[i]
+      renderer.render(scene.frame())
+      if (!labeled) return
+      const gesture = scene.gesture
+      const source = gesture?.directed ? 'Needle goal' : 'Learner goal'
+      const caption = gesture
+        ? source + ' · ' + scene.goal + ' / Move · ' + gesture.move
+        : scene.transition
+          ? 'Changing study'
+          : 'Opening'
+      const label = get(i ? 'goal-b' : 'goal-a')
+      if (label.textContent !== caption) label.textContent = caption
+    })
     slider.value = tick
     get('clock').textContent = (tick / fps).toFixed(1) + ' / ' + duration + 's'
   }
@@ -155,7 +188,10 @@ function player(items, fps, duration, advance, Performance, createRenderer) {
     if (choice) votes[picker.selectedIndex] = choice
     get('scores').textContent = items.map((item, i) => item.id + ' ' + votes[i]).join('   ')
     document.querySelectorAll('[data-vote]').forEach((button) => {
-      button.setAttribute('aria-pressed', String(button.dataset.vote === votes[picker.selectedIndex]))
+      button.setAttribute(
+        'aria-pressed',
+        String(button.dataset.vote === votes[picker.selectedIndex]),
+      )
     })
     if (!votes.includes('–')) {
       const needle = votes.filter((vote, i) => vote === items[i].needle).length
@@ -178,13 +214,20 @@ function player(items, fps, duration, advance, Performance, createRenderer) {
     current = items[picker.selectedIndex]
     scenes = null
     seek(playing ? 0 : limit)
-    score()
+    if (!labeled) score()
     if (playing) toggle()
   }
   get('prev').onclick = () => select(picker.selectedIndex - 1)
   get('next').onclick = () => select(picker.selectedIndex + 1)
   picker.onchange = () => select(picker.selectedIndex)
   play.onclick = toggle
+  if (labeled) {
+    get('restart').onclick = () => {
+      pause()
+      seek(0)
+      toggle()
+    }
+  }
   slider.oninput = () => {
     seek(Number(slider.value))
     pause()
@@ -200,7 +243,7 @@ function player(items, fps, duration, advance, Performance, createRenderer) {
   if (!matchMedia('(prefers-reduced-motion: reduce)').matches) toggle()
 }
 
-async function screening(items) {
+async function screening(items, labeled = false) {
   // Build the exact current scene engine and SVG renderer into a single
   // inline script. The finished HTML also works when opened with file://.
   const entry = 'virtual:artbot-screening'
@@ -219,16 +262,22 @@ async function screening(items) {
             return `
           import { Performance } from '/src/art/performance.ts'
           import { createRenderer } from '/src/art/renderer.ts'
-          ;(${player})(${JSON.stringify(items)}, ${fps}, ${duration}, ${advance}, Performance, createRenderer)
+          ;(${player})(${JSON.stringify(items)}, ${fps}, ${duration}, ${advance}, Performance, createRenderer, ${labeled})
         `
         },
       },
     ],
   })
   const script = result.output.find((file) => file.isEntry).code
+  const figures = ['a', 'b'].map((id) => {
+    const caption = labeled
+      ? `<strong>Needle ${id === 'a' ? 'off' : 'on'}</strong><span id="goal-${id}"></span>`
+      : id.toUpperCase()
+    return `<figure><figcaption id="label-${id}">${caption}</figcaption><svg id="${id}"></svg></figure>`
+  })
   return `<!doctype html><html lang="en"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Artbot · Paired studies</title>
+<title>Artbot · ${labeled ? 'Needle comparison' : 'Paired studies'}</title>
 <style>
   body{background:#faf8f1;color:#191815;font:16px system-ui;margin:2vh 2vw}
   svg{background:var(--paper)}
@@ -238,6 +287,7 @@ async function screening(items) {
   button:hover,button[aria-pressed=true],#play{background:#191815;color:white}
   figure{flex:1;min-width:0;margin:0;text-align:center}
   figure+figure{border-left:1px solid #dcdad2}
+  figcaption span{display:block;color:#615e56;font-size:.85rem;margin:.2rem 0 .5rem}
   svg{width:100%;display:block;aspect-ratio:113/79}
   #play{width:6rem} input{flex:1;min-width:4rem;accent-color:#113ac2}
   output{font-variant-numeric:tabular-nums} section,footer{margin:1rem 0}
@@ -256,10 +306,14 @@ async function screening(items) {
 <header><button id="prev">Previous</button><select id="pair" aria-label="Pair">
 ${items.map((item) => '<option>Pair ' + item.id + ' of ' + items.length + '</option>').join('')}
 </select><button id="next">Next</button></header>
-<section><figure><figcaption id="label-a">A</figcaption><svg id="a"></svg></figure><figure><figcaption id="label-b">B</figcaption><svg id="b"></svg></figure></section>
-<nav><button id="play">Play</button><input type="range" min="0" max="${duration * fps}" id="time" aria-label="Frame"><output id="clock"></output></nav>
-<footer>Preference <button data-vote="A">A</button><button data-vote="Tie">Tie</button><button data-vote="B">B</button></footer>
-<p id="scores"></p><p id="result" role="status">Rate all twelve pairs to reveal the artists. Your scores stay in this tab until you reload.</p>
+<section>${figures.join('')}</section>
+<nav><button id="play">Play</button>${labeled ? '<button id="restart">Restart</button>' : ''}<input type="range" min="0" max="${duration * fps}" id="time" aria-label="Frame"><output id="clock"></output></nav>
+${
+  labeled
+    ? '<p>Each pair starts from the same seed and receives the same touches. Captions follow the active goal and move. Recorded Needle replies play back offline.</p>'
+    : `<footer>Preference <button data-vote="A">A</button><button data-vote="Tie">Tie</button><button data-vote="B">B</button></footer>
+<p id="scores"></p><p id="result" role="status">Rate all twelve pairs to reveal the artists. Your scores stay in the tab until you reload.</p>`
+}
 </main><script>${script}</script></html>`
 }
 
@@ -302,7 +356,13 @@ try {
     if (model.image !== local.image) different++
     const panels = [model, local]
     if (order[i] === 'B') panels.reverse()
-    clips.push({ id, seed, input, needle: order[i], panels: panels.map((panel) => panel.decisions) })
+    clips.push({
+      id,
+      seed,
+      input,
+      needle: order[i],
+      panels: panels.map((panel) => panel.decisions),
+    })
     await writeFile(
       join(directory, id + '.svg'),
       pair(
@@ -329,6 +389,13 @@ const metrics = {
 }
 const key = { revision: DEFAULT_MODEL.revision, fps, duration, capture, metrics, pairs }
 await writeFile(join(directory, 'index.html'), await screening(clips))
+const comparisons = clips.map(({ id, seed, input, panels, needle }) => ({
+  id,
+  seed,
+  input,
+  panels: needle === 'B' ? panels : [panels[1], panels[0]],
+}))
+await writeFile(join(directory, 'compare.html'), await screening(comparisons, true))
 await writeFile(join(directory, 'key.json'), JSON.stringify(key, null, 2))
 await writeFile(
   join(directory, 'stills.html'),
@@ -342,4 +409,5 @@ console.log({
   used: total((m) => m.used),
   ...metrics,
   screening: join(directory, 'index.html'),
+  comparison: join(directory, 'compare.html'),
 })

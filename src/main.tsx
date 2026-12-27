@@ -13,11 +13,18 @@ import '@fontsource/instrument-serif/latin-400-italic.css'
 import './style.css'
 import { createRenderer, download, snapshot } from './art/renderer'
 import { intentions, Performance } from './art/performance'
+import type { Intention } from './learning'
 import { rememberStudy } from './art/studies'
 import { collections, inks, type Palette } from './art/palettes'
 
 type Advisor = ReturnType<typeof import('./needle').createAdvisor>
 type ModelState = 'off' | 'loading' | 'ready' | 'failed'
+const directions: Record<Intention, string> = {
+  hold: 'Gather the forms and slow down.',
+  open: 'Spread the forms to reveal more paper.',
+  echo: 'Send a wave through both inks.',
+  break: 'Twist the pattern off center.',
+}
 type Panel = { kind: 'settings' | 'colors' } | { kind: 'save'; image: ReturnType<typeof snapshot> }
 
 function Swatch({ palette: { colors, paper } }: { palette: Palette }) {
@@ -106,6 +113,7 @@ function App() {
     () => new URLSearchParams(location.search).get('needle') === '1',
   )
   const [model, setModel] = useState<ModelState>('off')
+  const [direction, setDirection] = useState<{ goal: Intention; number: number }>()
   const [gentle, setGentle] = useState(() => matchMedia('(prefers-reduced-motion: reduce)').matches)
   const host = useRef<SVGSVGElement>(null)
   const dialog = useRef<HTMLDialogElement>(null)
@@ -180,7 +188,8 @@ function App() {
       saved = engine.learned
     let seconds = -1,
       text = engine.caption?.text ?? '',
-      currentStudy = engine.study
+      currentStudy = engine.study,
+      gesture = engine.gesture
     function draw(now: number) {
       animation = requestAnimationFrame(draw)
       if (last && now - last < (gentle ? 1000 / 25 : 1000 / 66)) return
@@ -205,11 +214,17 @@ function App() {
         saved = engine.learned
         window.setTimeout(() => engine.learner.save(), 0)
       }
-      const pending = engine.request
+      if (gesture !== engine.gesture) {
+        gesture = engine.gesture
+        setDirection(
+          gesture?.directed ? { goal: gesture.goal, number: engine.suggestionsUsed } : undefined,
+        )
+      }
       const worker = advisor.current
-      if (worker && worker.available && pending && pending !== requested.current) {
+      const pending = worker?.available && engine.request
+      if (worker && pending && pending !== requested.current) {
         requested.current = pending
-        void worker.suggest(pending.text, intentions).then((goal) => {
+        void worker.suggest(pending.text, pending.options).then((goal) => {
           if (advisor.current !== worker) return
           if (goal) engine.advise(pending.revision, goal)
           if (!worker.available) setModel('failed')
@@ -250,6 +265,8 @@ function App() {
 
   function newSeed() {
     const next = createPerformance(engine)
+    engine.invalidate()
+    setDirection(undefined)
     elapsed.current = 0
     setTime(0)
     setEngine(next)
@@ -379,19 +396,31 @@ function App() {
                   aria-describedby="needle-detail"
                   onClick={() => {
                     engine.invalidate()
+                    setDirection(undefined)
                     setNeedle(!needle)
                   }}
                 >
                   Needle 3
                 </button>
                 <p id="needle-detail" role="status">
-                  {!needle
-                    ? 'Suggests artistic directions on this device. First use downloads 35 MB from Hugging Face.'
-                    : model === 'ready'
-                      ? 'Needle is running locally.'
-                      : model === 'failed'
-                        ? 'Needle is unavailable. The local learner is drawing.'
-                        : 'Preparing Needle on this device…'}
+                  {!needle ? (
+                    'Guides each gesture on this device. First use downloads 35 MB from Hugging Face.'
+                  ) : model === 'failed' ? (
+                    'Needle is unavailable. The local learner is drawing.'
+                  ) : model !== 'ready' ? (
+                    'Preparing Needle on this device…'
+                  ) : direction ? (
+                    <>
+                      <strong>
+                        Decision {format(direction.number)} · {direction.goal}
+                      </strong>
+                      {directions[direction.goal]}
+                    </>
+                  ) : paused ? (
+                    'Press Play for the next decision.'
+                  ) : (
+                    'Needle is ready for the next gesture.'
+                  )}
                 </p>
               </div>
             )}
@@ -525,8 +554,8 @@ function App() {
             press <strong>N</strong> for a new drawing.
           </p>
           <p>
-            Use the sliders next to About to slow the motion or let Needle 3 suggest artistic
-            directions.
+            Use the sliders next to About to slow the motion or let Needle 3 guide each gesture.
+            Leave settings open to see what it chooses.
           </p>
           <div className="signature">An experiment by Brandon Stewart</div>
         </section>

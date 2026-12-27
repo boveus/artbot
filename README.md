@@ -45,9 +45,11 @@ Artbot saves numeric preferences under `artbot.personality` in this browser’s 
 
 ### Optional Needle 3 experiment
 
-Turn on **Needle 3** in **Performance settings**. The first use downloads about 35 MB of [model weights](https://huggingface.co/Cactus-Compute/needle3) from Hugging Face. The [advisor](src/needle/scene.ts) runs on your device. It compares a short description of the current scene with four examples and suggests a direction. Your artwork and scene descriptions stay in the browser.
+Turn on **Needle 3** in **Performance settings**. The first use downloads about 35 MB of [model weights](https://huggingface.co/Cactus-Compute/needle3) from Hugging Face. The [advisor](src/needle/scene.ts) runs on your device. It compares a short description of the current scene with examples before each gesture. Your artwork and scene descriptions stay in the browser.
 
-The learner keeps drawing while the model loads and chooses its own direction if a suggestion arrives late or the model fails.
+Leave settings open to see each decision as the drawing applies it, typically every 5–7 seconds at normal speed. **Hold** gathers the forms and slows their motion. **Open** spreads them apart. **Echo** sends a wave through both inks and can answer a touch across the drawing. **Break** twists the pattern around an off-center point.
+
+The learner chooses how to carry out each direction. It keeps drawing during loading and takes the next gesture if Needle is off, unavailable or late. Switching off lets the current gesture finish smoothly.
 
 ## Check a change
 
@@ -63,7 +65,7 @@ After building, run `npx playwright install chromium` and `npm run test:browser`
 
 Run `npm run review` to compare the learner with and without Needle. The [review tool](tools/needle-pilot.mjs) downloads the model if needed and generates 12 pairs of 45-second studies with matching starting conditions. Each run reshuffles the sides and replaces the previous review.
 
-Open `review/index.html` in a browser. Pick A, B or Tie for each performance. After all twelve votes, the player reveals the totals and labels each side. Scores stay in the tab until you reload or close it. Check `review/key.json` to inspect the decisions.
+Open `review/compare.html` for a labeled, synchronized replay with Needle on the right. For a blind comparison, open `review/index.html` and pick A, B or Tie for each performance. After all twelve votes, the player reveals the totals and labels each side. Scores stay in the tab until you reload or close it. Check `review/key.json` to inspect the decisions. With the weights cached, run `node tools/needle-impact.mjs` for a 128-seed comparison.
 
 - [Verification notes](docs/verification.md) describe what was tested and what remains open.
 - [Ten-minute simulations](docs/soak.md) cover drawing costs, memory and transitions.

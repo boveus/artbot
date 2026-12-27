@@ -26,6 +26,14 @@ const gestures: Record<Intention, Record<Move, number>> = {
   break: { shift: 0.4, turn: 0.75, weave: 0.54, simplify: 0.15, echo: 0.17, pause: 0.08 },
 }
 
+// With a direction from Needle, the learner chooses how to carry it out.
+const directedMoves: Record<Intention, Move[]> = {
+  hold: ['shift', 'pause'],
+  echo: ['echo', 'weave'],
+  open: ['simplify', 'shift'],
+  break: ['turn', 'weave'],
+}
+
 // A small tabular contextual bandit. The same move learns separately for
 // different intentions and scenes, regardless of the shapes on screen.
 type Arm = Intention | `${Intention}.${Move}` | Transition
@@ -153,8 +161,13 @@ export class Learner {
     )
   }
 
-  chooseMove(goal: Intention, scene: Observation): Move {
+  chooseMove(goal: Intention, scene: Observation, directed = false): Move {
     const priors = { ...gestures[goal] }
+    if (directed) {
+      for (const move of Object.keys(priors) as Move[]) {
+        if (!directedMoves[goal].includes(move)) priors[move] = 0
+      }
+    }
     if (scene.motion <= 0) priors.pause = 0
     if (scene.density < 0.15 && scene.overlap < 0.1) priors.simplify = 0
     if (scene.visibility <= 0 || scene.density > 0.9) priors.echo = 0

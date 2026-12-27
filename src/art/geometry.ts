@@ -23,6 +23,9 @@ export type Shape = {
   rise: number
   tilt: number
   detail: number
+  spacing: number
+  wave: number
+  twist: number
   family: Family
   variant: number
   hand: number
@@ -80,6 +83,21 @@ const designs = {
 export type Family = keyof typeof designs
 export const families = Object.keys(designs) as Family[]
 
+// Printed units move by their centers. Connected drawings instead share
+// one continuous displacement field, so coincident knots stay together.
+const stamps = new Set<Family>([
+  'tiles',
+  'shoal',
+  'phyllotaxis',
+  'scallops',
+  'orrery',
+  'pinwheels',
+  'arcade',
+  'totems',
+  'helix',
+  'herringbone',
+])
+
 export function lineCount(shape: Shape, detail: number) {
   return designs[shape.family].count || Math.round(clamp(detail * shape.detail, 22, 124))
 }
@@ -123,6 +141,9 @@ export function createShape(random: () => number, family: Family): Shape {
     rise: random() * 43 - 21,
     tilt: random() * 0.36 - 0.18,
     detail: 0.75 + random() * 0.3,
+    spacing: 0,
+    wave: 0,
+    twist: 0,
     family,
     variant: random(),
     hand: random() < 0.5 ? 1 : -1,
@@ -151,6 +172,9 @@ export function morph(a: Shape, b: Shape, t: number): Shape {
     rise: lerp(a.rise, b.rise, t),
     tilt: lerp(a.tilt, b.tilt, t),
     detail: lerp(a.detail, b.detail, t),
+    spacing: lerp(a.spacing, b.spacing, t),
+    wave: lerp(a.wave, b.wave, t),
+    twist: lerp(a.twist, b.twist, t),
     family: a.family,
     hand: a.hand,
     variant: a.variant,
@@ -220,6 +244,46 @@ function fan(shape: Shape, side: number, s: number, time: number): number[][] {
   return points
 }
 
+function draw(shape: Shape, side: number, s: number, time: number) {
+  const points = designs[shape.family].draw(shape, side, s, time)
+  const { spacing, wave, twist, hand } = shape
+  if (!spacing && !wave && !twist) return points
+
+  const pivot = 120 * hand
+  function displace(p: number[]) {
+    const [x, y] = p
+    // Gather or spread the center more than the edges of the sheet.
+    let u = x + (spacing * 0.29 * x) / (1 + (x / 310) ** 2)
+    let v = y + (spacing * 0.18 * y) / (1 + (y / 215) ** 2)
+    if (wave) v += wave * 38 * sin(0.014 * x - hand * time * 0.72)
+    if (twist) {
+      const dx = u - pivot
+      const angle = (hand * twist * 0.5) / (1 + (dx * dx + v * v) / 68000)
+      u = pivot + dx * cos(angle) - v * sin(angle)
+      v = dx * sin(angle) + v * cos(angle)
+    }
+    p[0] = u
+    p[1] = v
+  }
+
+  if (stamps.has(shape.family)) {
+    const center = (axis: number) =>
+      (points[0][axis] + points[3][axis] + points[6][axis] + points[9][axis]) / 4
+    const x = center(0),
+      y = center(1)
+    const moved = [x, y]
+    displace(moved)
+    const scale = 1 - 0.16 * Math.max(0, spacing)
+    for (const p of points) {
+      p[0] = moved[0] + (p[0] - x) * scale
+      p[1] = moved[1] + (p[1] - y) * scale
+    }
+  } else {
+    for (const p of points) displace(p)
+  }
+  return points
+}
+
 // All motifs use four cubic segments. Match the knots in drawing space,
 // then apply the same visitor displacement to either side of a transition.
 export function contour(
@@ -230,10 +294,10 @@ export function contour(
   ripple?: Ripple,
   nextS = s,
 ) {
-  const points = designs[shape.family].draw(shape, side, s, time)
+  const points = draw(shape, side, s, time)
   if (shape.transition) {
     const { target, t } = shape.transition
-    const next = designs[target.family].draw(target, side, nextS, time)
+    const next = draw(target, side, nextS, time)
     for (let i = 0; i < points.length; i++) {
       points[i][0] = lerp(points[i][0], next[i][0], t)
       points[i][1] = lerp(points[i][1], next[i][1], t)

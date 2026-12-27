@@ -24,24 +24,35 @@ export type Frame = {
   carry: boolean
   ripple?: Ripple
 }
-export type Suggestion = { revision: number; text: string }
-type Gesture = { goal: Intention; move: Move; before: Observation; at: number; disturbed: boolean }
+export type Suggestion = { revision: number; text: string; options: Intention[] }
+type Gesture = {
+  goal: Intention
+  directed: boolean
+  move: Move
+  before: Observation
+  at: number
+  disturbed: boolean
+}
 type Change = { kind: Transition; next: Study; before: Observation; at: number }
 type Caption = { text: string; at: number }
 
 export function summarize(s: Observation, visitor: boolean) {
   const subjects =
     s.overlap > 0
-      ? 'The two shapes are overlapping.'
+      ? s.overlap > 0.45
+        ? 'Dense overlapping lines fill the center.'
+        : 'The edges are overlapping.'
       : s.gap < 0.09
         ? 'Two forms are almost touching.'
         : 'The shapes are far apart.'
   return [
-    visitor ? 'A visitor just bent a line.' : '',
-    s.repetition > 0.55 ? 'The pattern is repeating.' : '',
+    visitor ? 'A new bend appears where a visitor touched the drawing.' : '',
+    s.repetition > 0.55 ? 'The same movement repeats.' : '',
+    s.motion > 0.24 ? 'A wave runs through the lines.' : '',
     s.density > 0.68 ? 'The canvas is crowded.' : s.density < 0.4 ? 'The canvas is sparse.' : '',
     subjects,
-    s.balance > 0.82 ? 'Curves appear balanced.' : 'One side carries more weight.',
+    s.balance > 0.82 ? 'The pattern is symmetrical.' : 'One side carries more weight.',
+    s.echo > 0.82 ? 'The curves look nearly identical.' : '',
   ]
     .filter(Boolean)
     .join(' ')
@@ -116,8 +127,19 @@ function mixColor(a: string, b: string, t: number) {
   return 'rgb(' + rgb.join(',') + ')'
 }
 
-function gestureTarget(current: Shape, goal: Intention, move: Move, rand: () => number) {
+function gestureTarget(
+  current: Shape,
+  goal: Intention,
+  move: Move,
+  rand: () => number,
+  strength: number,
+) {
   const next = structuredClone(current)
+  // Absolute targets ease back to neutral on a local gesture, without
+  // accumulating distortions as Needle makes successive choices.
+  next.spacing = goal === 'open' ? strength : goal === 'hold' ? -strength : 0
+  next.wave = goal === 'echo' ? strength : 0
+  next.twist = goal === 'break' ? strength : 0
   const side = rand() < 0.5 ? 0 : 1
   const f = next.fans[side]
   const direction = rand() < 0.5 ? 1 : -1
@@ -177,7 +199,6 @@ export class Performance {
   time = 0
   goal: Intention = 'hold'
   revision = 0
-  request?: Suggestion
   caption?: Caption
   gesture?: Gesture
   transition?: Change
@@ -196,6 +217,9 @@ export class Performance {
   private lastTouch = -100
   private lastCaption = -8
   private suggestion?: Intention
+  private pending?: Suggestion
+  private repeated?: Intention
+  private localGoal: Intention = 'hold'
   private lastTransition?: Transition
   private lastText = ''
   private captionRandom: () => number
@@ -255,6 +279,7 @@ export class Performance {
 
   release() {
     this.ripple = undefined
+    if (this.bend) this.invalidate()
     this.bend = undefined
   }
 
@@ -266,12 +291,26 @@ export class Performance {
 
   invalidate() {
     this.revision++
-    this.request = undefined
+    this.pending = undefined
     this.suggestion = undefined
   }
 
+  // Only sample a scene when an advisor is ready to read it. A bend stays
+  // in the description until the next decision, even after the ripple fades.
+  get request(): Suggestion | undefined {
+    if (this.transition || this.nextGesture - this.time > 1.6) return
+    if (!this.pending) {
+      this.pending = {
+        revision: this.revision,
+        text: summarize(observe(this.frame(), this.repetition), !!this.bend),
+        options: intentions.filter((goal) => this.bend || goal !== this.repeated),
+      }
+    }
+    return this.pending
+  }
+
   advise(revision: number, intent: Intention) {
-    if (revision === this.revision && !this.transition && intentions.includes(intent))
+    if (this.pending?.revision === revision && this.pending.options.includes(intent))
       this.suggestion = intent
   }
 
@@ -328,6 +367,7 @@ export class Performance {
     if (kind === 'fresh' && this.lastTransition === kind) kind = 'carry'
     const next = chooseStudy(this.random, this.study.number + 1, this.study.history)
     this.transition = { kind, next, at: this.time, before }
+    this.repeated = undefined
     this.lastTransition = kind
     this.shape = this.target
     this.target = createShape(this.random, next.family)
@@ -336,6 +376,7 @@ export class Performance {
 
   private decide() {
     const now = observe(this.frame(), this.repetition)
+    const previous = this.gesture
     if (this.gesture) {
       const { goal, move, before, disturbed } = this.gesture
       if (!disturbed) {
@@ -353,30 +394,34 @@ export class Performance {
       this.beginTransition(now)
       return
     }
-    if (this.turn % 3 === 0) {
-      const local = this.learner.chooseIntention(now)
-      this.goal = this.suggestion ?? local
-      if (this.suggestion) this.suggestionsUsed++
-      this.invalidate()
-    }
-    const move = this.learner.chooseMove(this.goal, now)
+    // Keep the learner's three-gesture phrase as the fallback. A timely
+    // Needle decision governs exactly one gesture, never a later one.
+    if (this.turn % 3 === 0) this.localGoal = this.learner.chooseIntention(now)
+    const directed = !!this.suggestion
+    this.goal = this.suggestion ?? this.localGoal
+    this.repeated = previous?.directed && previous.goal === this.goal ? this.suggestion : undefined
+    if (directed) this.suggestionsUsed++
+    this.invalidate()
+    const move = this.learner.chooseMove(this.goal, now, directed)
     this.recent = [...this.recent.slice(-4), move]
     this.shape = this.target
-    this.target = gestureTarget(this.shape, this.goal, move, this.random)
+    const strength = directed ? (this.repeated ? 1.25 : 1) : 0
+    this.target = gestureTarget(this.shape, this.goal, move, this.random, strength)
     // The last bend stays available for one decision even if the ripple
     // itself has already faded. No visitor positions enter the profile.
-    if (move === 'echo' && this.bend) {
+    if ((move === 'echo' || (directed && this.goal === 'echo')) && this.bend) {
       this.ripple = { x: -this.bend.x, y: -this.bend.y, power: 0.58, age: 0 }
     }
     this.bend = undefined
-    this.gesture = { goal: this.goal, move, before: now, at: this.time, disturbed: false }
+    this.gesture = { goal: this.goal, directed, move, before: now, at: this.time, disturbed: false }
     this.turn++
     this.nextGesture = this.time + 5 + this.random() * 1.8
   }
 
   step(seconds: number) {
     this.time += seconds
-    this.angleTime += seconds * (this.gesture?.move === 'pause' ? 0.14 : 1)
+    const hold = this.gesture?.directed && this.gesture.goal === 'hold'
+    this.angleTime += seconds * (this.gesture?.move === 'pause' ? 0.14 : hold ? 0.48 : 1)
     if (this.ripple && (this.ripple.age += seconds) > 4) this.ripple = undefined
     if (this.caption && this.time - this.caption.at > 5.8) this.caption = undefined
     const tr = this.transition
@@ -406,16 +451,5 @@ export class Performance {
       return
     }
     if (this.time >= this.nextGesture) this.decide()
-    if (
-      !this.transition &&
-      this.turn % 3 === 0 &&
-      !this.request &&
-      this.nextGesture - this.time < 3.8
-    ) {
-      this.request = {
-        revision: this.revision,
-        text: summarize(observe(this.frame(), this.repetition), this.time - this.lastTouch < 5),
-      }
-    }
   }
 }

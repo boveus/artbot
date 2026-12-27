@@ -1,6 +1,6 @@
 # Ten simulated minutes with Artbot
 
-All 108,000 frames completed with two ink paths per drawing and the full set of 36 families available. Each run finished 8–9 study changes and learned from 64–71 outcomes. The four runs included all three transitions, with one layer kept visible during each carry. Neither SVG path contained `NaN`, `Infinity` or `undefined`. The overall p95 for generating both paths stayed under 0.53 ms in each run.
+All 108,000 frames completed with two ink paths per drawing and the full set of 36 families available. Each run finished 8–9 study changes and learned from 65–71 outcomes. The four runs included all three transitions, with one layer kept visible during each carry. Neither SVG path contained `NaN`, `Infinity` or `undefined`. The overall p95 for generating both paths stayed under 0.57 ms in each run.
 
 ## Frame costs and memory
 
@@ -8,10 +8,10 @@ Times are p50 / p95 in milliseconds for one scene step, frame composition and bo
 
 | Run | Frames | First minute | Last minute | Overall | Heap, 0 / 1 / 5 / 10 min |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| Desktop, learner | 36,000 | 0.334 / 0.493 | 0.170 / 0.232 | 0.317 / 0.520 | 18.52 / 18.75 / 13.57 / 13.65 |
-| Mobile, learner | 18,000 | 0.343 / 0.485 | 0.179 / 0.242 | 0.219 / 0.449 | 13.57 / 13.64 / 13.70 / 13.75 |
-| Desktop, learner + Needle | 36,000 | 0.343 / 0.505 | 0.100 / 0.277 | 0.227 / 0.448 | 13.67 / 14.16 / 14.01 / 13.98 |
-| Mobile, learner + Needle | 18,000 | 0.409 / 0.749 | 0.222 / 0.333 | 0.245 / 0.508 | 13.96 / 14.04 / 14.03 / 13.99 |
+| Desktop, learner | 36,000 | 0.337 / 0.484 | 0.165 / 0.224 | 0.318 / 0.502 | 18.57 / 18.82 / 13.58 / 13.64 |
+| Mobile, learner | 18,000 | 0.338 / 0.466 | 0.176 / 0.237 | 0.217 / 0.448 | 13.65 / 13.64 / 13.80 / 13.82 |
+| Desktop, learner + Needle | 36,000 | 0.375 / 0.505 | 0.474 / 0.628 | 0.321 / 0.564 | 13.73 / 14.07 / 14.07 / 14.19 |
+| Mobile, learner + Needle | 18,000 | 0.354 / 0.519 | 0.266 / 0.390 | 0.223 / 0.483 | 14.07 / 14.19 / 14.14 / 14.18 |
 
 ## Decisions
 
@@ -21,8 +21,8 @@ Peak counts the most simultaneous contours across both paths. Gestures count sta
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | Desktop, learner | 240 | 88 | 4 / 3 / 1 | 71 | — | — |
 | Mobile, learner | 224 | 85 | 4 / 2 / 3 | 65 | — | — |
-| Desktop, learner + Needle | 216 | 86 | 2 / 5 / 1 | 65 | 31 / 39 | 68.446 / 96.576 |
-| Mobile, learner + Needle | 216 | 85 | 3 / 5 / 0 | 64 | 31 / 39 | 71.496 / 123.017 |
+| Desktop, learner + Needle | 240 | 88 | 3 / 4 / 1 | 67 | 88 / 101 | 91.074 / 143.446 |
+| Mobile, learner + Needle | 216 | 85 | 2 / 5 / 2 | 69 | 85 / 98 | 90.387 / 142.729 |
 
 ## Run the current simulation
 

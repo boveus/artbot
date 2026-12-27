@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import type { Intention, Observation, Transition } from '../learning'
 import { contour, families } from './geometry'
 import { inkLayer } from './renderer'
-import { observe, Performance, summarize, type Frame } from './performance'
+import { intentions, observe, Performance, summarize, type Frame } from './performance'
 import { inks } from './palettes'
 import { randomSequence } from './random'
 import { chooseStudy, rememberStudy } from './studies'
@@ -121,6 +121,93 @@ describe('live decisions', () => {
     expect(art.learned).toBeGreaterThan(0)
   })
 
+  it.each(intentions)('gives %s its own visible effect across every family', (goal) => {
+    const art = new Performance(123)
+    until(art, () => !!art.request)
+    art.advise(art.request!.revision, goal)
+    until(art, () => !!art.gesture)
+    expect(art.gesture).toMatchObject({ directed: true, goal })
+    expect(art.frame().shape).toMatchObject({ spacing: 0, twist: 0, wave: 0 })
+    art.step(4.2)
+
+    // Compare knots at the exact same clock, move, seed and fan parameters.
+    // The direction alone should move the drawing by a meaningful distance.
+    const { shape, time } = art.frame()
+    for (const family of families) {
+      const guided = { ...shape, family }
+      const neutral = { ...guided, spacing: 0, twist: 0, wave: 0 }
+      let squared = 0,
+        samples = 0
+      for (const side of [0, 1]) {
+        for (let j = 0; j <= 20; j++) {
+          const before = contour(neutral, side, j / 20, time)
+          const after = contour(guided, side, j / 20, time)
+          for (let k = 0; k < after.length; k += 3) {
+            const [x, y] = after[k]
+            squared += (x - before[k][0]) ** 2 + (y - before[k][1]) ** 2
+            samples++
+          }
+        }
+      }
+      expect(Math.sqrt(squared / samples), family).toBeGreaterThan(10)
+    }
+  })
+
+  it('asks at each gesture and returns to the local goal when advice stops', () => {
+    const art = new Performance(26)
+    vi.spyOn(art.learner, 'chooseIntention').mockReturnValue('break')
+    for (const goal of ['hold', 'open'] as const) {
+      until(art, () => !!art.request, 6)
+      const { revision } = art.request!
+      art.advise(revision, goal)
+      until(art, () => art.revision !== revision, 2)
+      expect(art.gesture).toMatchObject({ directed: true, goal })
+      expect(['shift', goal === 'open' ? 'simplify' : 'pause']).toContain(art.gesture?.move)
+    }
+    const last = art.gesture
+    until(art, () => art.gesture !== last)
+    expect(art.gesture).toMatchObject({ directed: false, goal: 'break' })
+    expect(art.suggestionsUsed).toBe(2)
+    art.step(4.2)
+    expect(art.frame().shape).toMatchObject({ spacing: 0, twist: 0, wave: 0 })
+  })
+
+  it('rests a repeated direction for one decision unless a new touch intervenes', () => {
+    const art = new Performance(72)
+    for (let i = 0; i < 2; i++) {
+      until(art, () => !!art.request)
+      art.advise(art.request!.revision, 'open')
+      until(art, () => art.suggestionsUsed === i + 1)
+    }
+    until(art, () => !!art.request)
+    expect(art.request?.options).not.toContain('open')
+    art.disturb({ x: 72, y: -10 }, 0.6)
+    expect(art.request?.options).toEqual(intentions)
+    expect(art.request?.text).toContain('visitor')
+    art.advise(art.request!.revision, 'open')
+    art.release()
+    expect(art.request?.text).not.toContain('visitor')
+    const previous = art.gesture
+    until(art, () => art.gesture !== previous)
+    expect(art.suggestionsUsed).toBe(2)
+  })
+
+  it('keeps a bend for the very next gesture after the visible ripple fades', () => {
+    const art = new Performance(123)
+    vi.spyOn(art.learner, 'chooseMove').mockReturnValue('weave')
+    until(art, () => !!art.gesture)
+    art.disturb({ x: 35, y: -8 }, 0.55)
+    art.step(4.3)
+    expect(art.frame().ripple).toBeUndefined()
+    until(art, () => !!art.request)
+    expect(art.request?.text).toContain('visitor')
+    art.advise(art.request!.revision, 'echo')
+    until(art, () => !!art.suggestionsUsed)
+    expect(art.frame().ripple).toMatchObject({ x: -35, y: 8 })
+    until(art, () => !!art.request)
+    expect(art.request?.text).not.toContain('visitor')
+  })
+
   it('discards a reply after the visitor changes the scene', () => {
     const art = new Performance(27)
     until(art, () => !!art.request)
@@ -133,7 +220,7 @@ describe('live decisions', () => {
 
   it('drops an accepted suggestion when the advisor is switched off', () => {
     const art = new Performance(27)
-    art.step(1.1)
+    until(art, () => !!art.request)
     art.disturb({ x: 0, y: 0 }, 0.2)
     art.step(0.01)
     art.advise(art.request!.revision, 'echo')

@@ -52,11 +52,11 @@ async function run(fps, detail, advisor) {
     if (scene.gesture?.at === scene.time) gestures++
 
     // Pause the simulated clock until each new request is resolved.
-    const request = scene.request
+    const request = advisor && scene.request
     if (advisor && request && request.revision !== revision) {
       revision = request.revision
       const sent = performance.now()
-      const goal = await advisor.suggest(request.text, intentions)
+      const goal = await advisor.suggest(request.text, request.options)
       advice.push(performance.now() - sent)
       if (!intentions.includes(goal)) throw Error('Check the local Needle cache')
       scene.advise(revision, goal)
