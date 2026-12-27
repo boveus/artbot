@@ -231,6 +231,25 @@ async function check(base, mobile) {
   await checkOpening()
   await newSeed('Study 002')
   assert.equal(new URL(page.url()).hash, url.hash)
+
+  // A link can deliberately revisit a recent family for the first study.
+  for (const pattern of ['floral', 'geodes', 'inlay']) {
+    families.clear()
+    url.searchParams.set('pattern', pattern)
+    await page.goto(url.href)
+    await checkOpening()
+    assert.equal(await drawing.getAttribute('data-family'), pattern)
+    assert.equal(await drawing.getAttribute('data-model'), 'off')
+    assert.equal(new Set(await palette()).size, 2)
+    await page.waitForFunction(
+      (before) =>
+        [...document.querySelectorAll('svg.drawing path[stroke]')].every(
+          (path, i) => path.getAttribute('d') !== before[i],
+        ),
+      await geometry(),
+    )
+    await newSeed('Study 002')
+  }
   await page.close()
 }
 

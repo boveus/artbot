@@ -224,12 +224,12 @@ export class Performance {
   private lastText = ''
   private captionRandom: () => number
 
-  constructor(seed: number, storage?: Store, previous?: Performance) {
+  constructor(seed: number, storage?: Store, previous?: Performance, pattern?: string) {
     this.random = randomSequence(seed)
     this.captionRandom = randomSequence(seed ^ 2398)
     this.learner = previous?.learner ?? new Learner(randomSequence(seed ^ 8342472), storage)
     const prior = previous?.study.history ?? recentStudies(storage)
-    this.study = chooseStudy(this.random, (previous?.study.number ?? 0) + 1, prior)
+    this.study = chooseStudy(this.random, (previous?.study.number ?? 0) + 1, prior, pattern)
     this.shape = this.target = createShape(this.random, this.study.family)
     this.nextStudy = 56 + this.random() * 28
   }
@@ -251,8 +251,8 @@ export class Performance {
   // paper should not interrupt a gesture or invalidate the artist's goal.
   nearDrawing(p: Point) {
     const shape = this.currentShape()
-    const count = lineCount(shape, 24)
     for (const side of [0, 1]) {
+      const count = lineCount(shape, 24, side)
       for (let n = 0; n < count; n++) {
         const pts = contour(shape, side, n / (count - 1), this.angleTime)
         for (let j = 0; j < 12; j += 3) {

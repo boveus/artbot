@@ -1,5 +1,8 @@
 import { loom, prism, terraces } from './architecture'
 import { fronds, harmonograph, medusae, scallops, vortex } from './currents'
+import { floral, garden } from './floral'
+import { geodes } from './geodes'
+import { inlay, pieces } from './inlay'
 import { canopy, dragon, gasket, nautilus, sierpinski } from './fractals'
 import { atlas, chimes, eclipse, knot, phyllotaxis, tiles } from './kinetic'
 import { bloom, dunes, shoal } from './nature'
@@ -38,7 +41,12 @@ export const { sin, cos } = Math
 
 // Fixed counts keep a discrete subject (a bird, tile or pendulum) attached
 // to its own position while the learner varies line weight and density.
-function design(draw: typeof fan, width: number, count = 0, fill = 0) {
+function design(
+  draw: typeof fan,
+  width: number,
+  count: number | ((variant: number, side: number) => number) = 0,
+  fill = 0,
+) {
   return { draw, width, count, fill }
 }
 
@@ -79,9 +87,15 @@ const designs = {
   totems: design(totems, 0.7, 54, 0.95),
   helix: design(helix, 0.9, 62, 0.78),
   herringbone: design(herringbone, 0.7, 72, 0.97),
+  floral: design(floral, 0.8, (v, side) => garden(v)[side].length, 0.98),
+  geodes: design(geodes, 1.75, 105),
+  inlay: design(inlay, 0.52, (v) => pieces(v).length, 0.98),
 }
 export type Family = keyof typeof designs
 export const families = Object.keys(designs) as Family[]
+// A vertex may belong to several parts of a print. A touch should move
+// those parts together even when they occupy different path positions.
+const sharedLayout = new Set<Family>(['floral', 'geodes', 'inlay'])
 
 // Printed units move by their centers. Connected drawings instead share
 // one continuous displacement field, so coincident knots stay together.
@@ -98,8 +112,10 @@ const stamps = new Set<Family>([
   'herringbone',
 ])
 
-export function lineCount(shape: Shape, detail: number) {
-  return designs[shape.family].count || Math.round(clamp(detail * shape.detail, 22, 124))
+export function lineCount(shape: Shape, detail: number, side = 0) {
+  const { count } = designs[shape.family]
+  if (typeof count === 'function') return count(shape.variant, side)
+  return count || Math.round(clamp(detail * shape.detail, 22, 124))
 }
 
 export function lineStyle(shape: Shape, detail: number) {
@@ -310,7 +326,8 @@ export function contour(
         dy = py - ripple.y
       const dist = Math.hypot(dx, dy)
       const falloff = Math.exp((-dist * dist) / 58000) * (1 - ease(ripple.age / 4))
-      const push = ripple.power * falloff * (1 + 0.23 * sin(s * 6 + ripple.age * 4))
+      const phase = sharedLayout.has(shape.family) ? 0 : s * 6
+      const push = ripple.power * falloff * (1 + 0.23 * sin(phase + ripple.age * 4))
       p[0] += (dx - dy * 0.71) * push
       p[1] += (dy + dx * 0.71) * push
     }
@@ -350,8 +367,8 @@ export function contours(
   progress: number,
   ripple?: Ripple,
 ) {
-  const from = lineCount(shape, detail)
-  const to = shape.transition ? lineCount(shape.transition.target, detail) : from
+  const from = lineCount(shape, detail, side)
+  const to = shape.transition ? lineCount(shape.transition.target, detail, side) : from
   const count = Math.max(from, to)
   // Repeat the nearest line of a sparser motif while it unfurls into a denser one.
   const sample = (n: number, size: number) =>

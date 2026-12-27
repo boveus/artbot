@@ -1,4 +1,6 @@
 import type { Shape } from './geometry'
+import { byVariant } from './layout'
+import { bestCandidates } from './voronoi'
 
 const { cos, sin, PI } = Math
 const turn = 2 * PI
@@ -54,38 +56,48 @@ export function bloom(shape: Shape, side: number, s: number, time: number): numb
   ])
 }
 
-// One small, swept silhouette per sample. Slow waves travel down the
-// flock while each pair of wings folds at a slightly different phase.
+// Space both inks together, allowing extra room along the wingspan.
+// Sorting each rank from left to right preserves the sweeping reveal.
+const flock = byVariant((random) => {
+  const sites = bestCandidates(() => {
+    const u = 2 * random() - 1
+    return [u * 316, (2 * random() - 1) * (151 - 102 * u * u)]
+  }, 120)
+  // Keep the nearest wing tips apart without resizing a bird mid-flight.
+  const birds = sites.map(([x, y], i) => {
+    let span = 30
+    for (const [j, [u, v]] of sites.entries()) {
+      if (i !== j) span = Math.min(span, 0.45 * Math.hypot(1.24 * (x - u), 1.6 * (y - v)))
+    }
+    return { x, y, span }
+  })
+  birds.sort((a, b) => a.y - b.y)
+  return [birds.slice(0, 60), birds.slice(60)].map((rank) => rank.sort((a, b) => a.x - b.x))
+})
+
+// The same bend travels through both ranks. Each bird banks with the
+// local slope while its wings fold at a slightly different phase.
 export function shoal(shape: Shape, side: number, s: number, time: number): number[][] {
   const f = shape.fans[side]
-  const sign = side ? 1 : -1
-  const phase = f.phase + time * 0.24
-  const arc = turn * s + time * 0.19 + shape.tilt * 3
-  const wind = arc + sign * (0.38 + shape.gap * 0.006)
-  const drift = turn * s * (17.34 + 11.72 * s) + side * 2.77 + 0.94 * cos(turn * 13.78 * s)
-  const depth = sin(37.6 * turn * s + 1.58 * cos(drift) + side)
-  const envelope = 0.52 + 0.48 * sin(PI * s)
-  const sweep = (51 + f.breadth * 0.17) * sin(wind)
-  const scatter = envelope * (56 + 24 * f.spread) * sin(drift + phase * 0.66)
-  const x =
-    (s - 0.5) * (f.reach * 1.86) +
-    19 * cos(drift + phase * 0.66) +
-    29 * sin(phase + s * 3) * sin(PI * s)
-  const y =
-    sweep +
-    scatter +
-    27 * cos(2 * wind + phase) +
-    26 * depth * envelope +
-    sign * (48 + 0.36 * shape.gap) +
-    shape.rise * 0.34
+  const [a, b] = shape.fans
+  const { x: u, y: v, span } = flock(shape.variant)[side][Math.round(s * 59)]
+  const phase = (a.phase + b.phase) * 0.5 + time * 0.24
+  const wind = (u / 316 + 1) * PI + shape.hand * time * 0.19 + shape.tilt * 3
+  const drift = u * 0.11 + v * 0.21
+  const depth = sin(drift + 0.71 * cos(v))
+  const reach = (a.reach + b.reach) * 0.5
+  const sweep = 53 + (a.breadth + b.breadth) * 0.08
+  const spread = 0.87 + (a.spread + b.spread) * 0.06 + shape.gap * 0.002
+  const x = (u / 316) * reach + 25 * sin(phase + u * 0.004)
+  const y = v * spread + sweep * sin(wind) + 24 * cos(2 * wind + phase) + shape.rise * 0.34
   const angle =
-    0.48 * cos(wind) +
+    0.53 * cos(wind) +
     f.angle +
     shape.tilt +
-    0.28 * sin(phase + drift) -
-    0.2 * f.curl * sin(2 * wind + phase)
+    0.15 * sin(phase + drift) -
+    0.27 * f.curl * sin(2 * wind + phase)
   const flap = sin(time * 2.15 + 11 * s * f.wave + f.phase + 0.75 * depth)
-  const size = (21 + 8 * depth + 5 * cos(drift)) * (0.65 + 0.35 * shape.detail)
+  const size = Math.min(span, (20 + 7 * depth + 4 * cos(drift)) * (0.65 + 0.35 * shape.detail))
   const wing = -0.17 - 0.51 * flap
   const points = [
     [-1, wing],
@@ -103,7 +115,7 @@ export function shoal(shape: Shape, side: number, s: number, time: number): numb
   ]
   const dx = size * cos(angle),
     dy = size * sin(angle)
-  const altitude = 300 * Math.tanh(y / 275)
+  const altitude = 340 * Math.tanh(y / 320)
   return points.map(([u, v]) => [x + u * dx - v * dy, altitude + u * dy + v * dx])
 }
 

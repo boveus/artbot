@@ -6,7 +6,7 @@ The local learner draws by default. Open **Performance settings** to enable Need
 
 ## Per-gesture comparison
 
-I ran [the same test](../tools/needle-impact.mjs) against `3b5192b` and the per-gesture implementation using Node 24 on macOS arm64. Each version played 128 pairs of one-minute studies at 30 steps per second, detail 51. Both sides started with the same seed, an empty learner and no visitor input. The simulation paused for the cached model and reused answers for identical descriptions and options.
+I ran [the same test](../tools/needle-impact.mjs) against `3b5192b` and the per-gesture implementation at `1c4b235` using Node 24 on macOS arm64. Both revisions had 36 pattern families. Each version played 128 pairs of one-minute studies at 30 steps per second, detail 51. Both sides started with the same seed, an empty learner and no visitor input. The simulation paused for the cached model and reused answers for identical descriptions and options.
 
 | Measure across 128 pairs | Previous | Per gesture |
 | --- | ---: | ---: |

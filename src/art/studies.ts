@@ -38,6 +38,9 @@ const titles: Record<Family, string[]> = {
   totems: ['Balancing Act', 'Totem Garden', 'Stacks of Stones'],
   helix: ['Two Strands', 'A Passing Wave', 'Chain Reaction'],
   herringbone: ['Running Stitch', 'Twin Peaks', 'A Bolt of Cloth'],
+  geodes: ['Agate', 'Deep Time', 'The Marble Quarry'],
+  inlay: ['Marquetry', 'A Cut of Light', 'Paper Rosettes'],
+  floral: ['Wild Margins', 'A Garden in Ink', 'Tendril'],
 }
 
 export type Store = Pick<Storage, 'getItem' | 'setItem'>
@@ -100,7 +103,12 @@ export function recentStudies(storage?: Store): History {
 }
 
 const pairs: Family[] = ['fan', 'ribbon', 'rosette']
-export function chooseStudy(random: () => number, number: number, history: History): Study {
+export function chooseStudy(
+  random: () => number,
+  number: number,
+  history: History,
+  pattern?: string,
+): Study {
   const lastPalette = inks[history.palettes.at(-1) ?? -1]
   // Alternate color collections, even when two consecutive seeds are identical.
   const availableInks = inks
@@ -113,7 +121,11 @@ export function chooseStudy(random: () => number, number: number, history: Histo
     last && pairs.includes(last) ? available.filter((f) => !pairs.includes(f)) : available
   const titleRoll = random()
   const palette = availableInks[Math.floor(random() * availableInks.length)]
-  const family = choices[Math.floor(random() * choices.length)]
+  const drawn = choices[Math.floor(random() * choices.length)]
+  // A shared pattern may revisit a recent family. Keep the same random
+  // sequence and record the opening so later studies still avoid it.
+  const opening = number === 1 && pattern ? families.find((name) => name === pattern) : undefined
+  const family = opening ?? drawn
   const names = titles[family]
   return {
     number,

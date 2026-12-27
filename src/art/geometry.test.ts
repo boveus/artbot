@@ -16,7 +16,7 @@ describe('the drawing repertoire', () => {
     for (const value of Object.values(motion)) expect(value >= 0 && value <= 1).toBe(true)
     for (const side of [0, 1]) {
       const first = contours(shape, side, 0, 90, 1)
-      expect(first.match(/M/g)).toHaveLength(lineCount(shape, 90))
+      expect(first.match(/M/g)).toHaveLength(lineCount(shape, 90, side))
       expect(first).not.toEqual(contours(shape, side, 1, 90, 1))
       const [x, y] = contour(shape, side, 0, 0)[0]
       const ripple = { x: x + 25, y: y + 39, age: 0, power: 0.65 }
@@ -70,7 +70,9 @@ describe('the drawing repertoire', () => {
         for (const side of [0, 1]) {
           const d = contours(mid, side, 2, 51, 1)
           expect(d).not.toMatch(/NaN|Infinity|undefined/)
-          expect(d.match(/Z/g)).toHaveLength(Math.max(lineCount(a, 51), lineCount(b, 51)))
+          expect(d.match(/Z/g)).toHaveLength(
+            Math.max(lineCount(a, 51, side), lineCount(b, 51, side)),
+          )
           for (const t of [0.000001, 0.999999]) {
             const blend = morph(a, b, t)
             const end = t < 0.5 ? a : b

@@ -123,25 +123,58 @@ export function tiles(shape: Shape, side: number, s: number, time: number) {
   ].map(([u, v]) => [x + u * cos(angle) - v * sin(angle), y + u * sin(angle) + v * cos(angle)])
 }
 
-// Successive seeds grow on two interlaced spirals. A fractional change in
-// the divergence angle opens and closes entire ranks of petals.
+// Both inks share one spiral. Ignore pairs that cannot get within two
+// petal lengths, even at the smallest radial step and full angular drift.
+const golden = 2.399963
+const roots = Array.from({ length: 200 }, (_, i) => Math.sqrt(i + 2))
+const chord = roots.map((_, i) => {
+  const angle = Math.max(0, Math.acos(cos(i * golden)) - i * 0.007)
+  return 2 - 2 * cos(angle)
+})
+const nearby = roots.map((root, i) => {
+  const neighbors: number[] = []
+  const r = 12 + 14.5 * root
+  for (let j = 0; j < roots.length; j++) {
+    const q = 12 + 14.5 * roots[j]
+    if (i !== j && (r - q) ** 2 + r * q * chord[Math.abs(i - j)] < 74 ** 2) neighbors.push(j)
+  }
+  return neighbors
+})
+
 export function phyllotaxis(shape: Shape, side: number, s: number, time: number) {
   const f = shape.fans[side]
   const i = Math.round(s * 99) * 2 + side
   const t = 0.16 * time
-  const divergence = 2.399963 + 0.006 * sin(t) + 0.004 * shape.tilt
-  const angle = shape.hand * i * divergence + t * 0.28
-  const radius = 12 + Math.sqrt(i + 2) * (15.5 + shape.gap * 0.02)
-  const twist = f.angle + 0.55 * sin(t * 1.2 + radius * 0.016 + f.phase * 0.35)
+  const divergence = shape.hand * (golden + 0.006 * sin(t) + 0.004 * shape.tilt)
+  const angle = i * divergence + t * 0.28
+  const step = 15.5 + shape.gap * 0.02
+  const stretch = 1.14 + 0.34 * shape.variant
+  const radius = 12 + roots[i] * step
+  const x = radius * cos(angle) * stretch
+  const y = radius * sin(angle)
+  const axis = angle + f.angle + 0.55 * sin(t * 1.2 + radius * 0.016 + f.phase * 0.35) + 0.94
+  const c = cos(axis)
+  const d = sin(axis)
   const a = (8 + 13 * s) * (1 + 0.42 * f.spread)
   const b = (5.5 + 5 * s) * (0.82 + f.curl * 0.24)
-  return ellipse(
-    radius * cos(angle) * (1.14 + 0.34 * shape.variant),
-    radius * sin(angle) + shape.rise * 0.32,
-    a,
-    b,
-    angle + twist + 0.94,
-  )
+  let fit = 1
+  for (const j of nearby[i]) {
+    const r = 12 + roots[j] * step
+    const theta = j * divergence + t * 0.28
+    const dx = r * cos(theta) * stretch - x
+    const dy = r * sin(theta) - y
+    const dist2 = dx * dx + dy * dy
+    if (dist2 > 4 * (a * fit + 1.6) ** 2) continue
+    // Project the ellipse onto the normal of this Voronoi edge. Reserve
+    // paper for the stroke on both sides of the perpendicular bisector.
+    const along = a * (dx * c + dy * d)
+    const across = b * (dy * c - dx * d)
+    const room = dist2 * 0.5 - 1.6 * Math.sqrt(dist2)
+    fit = Math.min(fit, room / Math.sqrt(along * along + across * across))
+  }
+  // Leave extra space when gestures gather or shear the seed centres.
+  fit *= 1 - 0.21 * Math.max(0, -shape.spacing) - 0.16 * shape.wave - 0.1 * shape.twist
+  return ellipse(x, y + shape.rise * 0.32, a * fit, b * fit, axis)
 }
 
 // A pendulum wave. Pair each taut cord and weight with an outline and

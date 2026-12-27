@@ -4,7 +4,7 @@ const { sin, cos, PI } = Math
 const tau = PI * 2
 
 // Each corner gets its own two handles so a visitor can bend a straight edge.
-function quadrilateral(a: number[], b: number[], c: number[], d: number[]) {
+export function quadrilateral(a: number[], b: number[], c: number[], d: number[]) {
   const corners = [a, b, c, d]
   const points: number[][] = []
   for (let i = 0; i < 4; i++) {

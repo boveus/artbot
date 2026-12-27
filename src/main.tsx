@@ -76,7 +76,10 @@ function browserStorage() {
 
 const storage = browserStorage()
 function createPerformance(previous?: Performance) {
-  return new Performance(crypto.getRandomValues(new Uint32Array(1))[0], storage, previous)
+  const pattern = previous
+    ? undefined
+    : new URLSearchParams(location.search).get('pattern') ?? undefined
+  return new Performance(crypto.getRandomValues(new Uint32Array(1))[0], storage, previous, pattern)
 }
 
 const format = (n: number) => String(n).padStart(2, '0')
