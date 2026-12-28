@@ -233,7 +233,7 @@ async function check(base, mobile) {
   assert.equal(new URL(page.url()).hash, url.hash)
 
   // A link can deliberately revisit a recent family for the first study.
-  for (const pattern of ['floral', 'geodes', 'inlay']) {
+  for (const pattern of ['floral', 'geodes', 'inlay', 'mosaic']) {
     families.clear()
     url.searchParams.set('pattern', pattern)
     await page.goto(url.href)

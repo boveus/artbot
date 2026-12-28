@@ -4,17 +4,18 @@
 
 Artbot is Brandon Stewart’s experiment in autonomous drawing. One visit might open with a flock in flight, another with a grid of turning tiles or a pair of interlocking towers. Watch the two inks when a study ends. Sometimes one keeps moving while the other disappears and returns in a new form.
 
-Artbot can open with any of 39 shape families and 64 palettes. That gives it 2,496 combinations before it varies the movement and spacing. Six patterns also choose a separate motif for each ink. A ring of crescents and stars might become a field of lozenges and teardrops on another visit.
+Artbot can open with any of 40 shape families and 64 palettes. That gives it 2,560 combinations before it varies the motifs, movement and spacing. Six patterns also choose a separate motif for each ink. A ring of crescents and stars might become a field of lozenges and teardrops on another visit.
 
 The original Studio inks sit on warm white paper. Earth pairs natural tones with muted backgrounds, Pop uses bright colored paper and Night puts luminous inks on dark backgrounds. The paper travels with the inks when you save a drawing.
 
 ## How the patterns grow
 
-Three studies share a [layout generator](src/art/layout.ts) adapted from [Lingdong Huang’s procedural floral patterns at MIT Media Lab](https://www.media.mit.edu/projects/non-overlapping-floral-patterns/overview/). Artbot spaces out a set of points, reserves more room around a few of them and divides the sheet into Voronoi cells. A second Voronoi diagram helps even out the corners while keeping neighbors connected. Each study then uses that space differently.
+Four studies share a [layout generator](src/art/layout.ts) adapted from [Lingdong Huang’s procedural floral patterns at MIT Media Lab](https://www.media.mit.edu/projects/non-overlapping-floral-patterns/overview/). Artbot spaces out a set of points, reserves more room around a few of them and divides the sheet into Voronoi cells. A second Voronoi diagram helps even out the corners while keeping neighbors connected. Each study then uses that space differently.
 
 - [Floral](https://brandonsstewart.com/artbot/?pattern=floral) follows shared edges to grow vines. Leaves point toward distant corners and each petal grows into the space available along its ray.
 - [Geodes](https://brandonsstewart.com/artbot/?pattern=geodes) nests alternating contours around drifting centers, like bands of agate.
 - [Inlay](https://brandonsstewart.com/artbot/?pattern=inlay) cuts each cell into paired facets. Moving seams trade space between the two inks.
+- [Mosaic](https://brandonsstewart.com/artbot/?pattern=mosaic) fits miniature versions of 14 existing patterns into eight to ten cells. Two different fractals take the largest cells. Smaller folds, circles and geometric patterns repeat around them, turning and trading inks. Reload the link for a fresh mix.
 
 [Flocks](https://brandonsstewart.com/artbot/?pattern=shoal) use the same candidate sampling to leave room for wings. [Spiral seeds](https://brandonsstewart.com/artbot/?pattern=phyllotaxis) fit their width to the moving boundaries between neighbors. A touch or a change of study can still bring shapes across each other.
 
@@ -31,7 +32,7 @@ npm run dev
 
 Open the `/artbot/` URL printed by Vite, usually [http://localhost:5173/artbot/](http://localhost:5173/artbot/). The drawing starts on its own.
 
-To compare all 39 families, open [the study sheet](tools/studies.html) at `/artbot/tools/studies.html` on the development server. Add `?portrait&seed=42&time=12` to see a phone layout twelve seconds into a different set of openings.
+To compare all 40 families, open [the study sheet](tools/studies.html) at `/artbot/tools/studies.html` on the development server. Add `?portrait&seed=42&time=12` to see a phone layout twelve seconds into a different set of openings.
 
 ## Influence the drawing
 

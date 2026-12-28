@@ -5,6 +5,7 @@ import { geodes } from './geodes'
 import { inlay, pieces } from './inlay'
 import { canopy, dragon, gasket, nautilus, sierpinski } from './fractals'
 import { atlas, chimes, eclipse, knot, phyllotaxis, tiles } from './kinetic'
+import { mosaic, mosaicPlan } from './mosaic'
 import { bloom, dunes, shoal } from './nature'
 import { arcade, helix, herringbone, orrery, pinwheels, totems } from './patterns'
 import { facets, keys, labyrinth, lens, pleats } from './print'
@@ -90,12 +91,13 @@ const designs = {
   floral: design(floral, 0.8, (v, side) => garden(v)[side].length, 0.98),
   geodes: design(geodes, 1.75, 105),
   inlay: design(inlay, 0.52, (v) => pieces(v).length, 0.98),
+  mosaic: design(mosaic, 0.78, (v) => mosaicPlan(v).length, 0.96),
 }
 export type Family = keyof typeof designs
 export const families = Object.keys(designs) as Family[]
 // A vertex may belong to several parts of a print. A touch should move
 // those parts together even when they occupy different path positions.
-const sharedLayout = new Set<Family>(['floral', 'geodes', 'inlay'])
+const sharedLayout = new Set<Family>(['floral', 'geodes', 'inlay', 'mosaic'])
 
 // Printed units move by their centers. Connected drawings instead share
 // one continuous displacement field, so coincident knots stay together.

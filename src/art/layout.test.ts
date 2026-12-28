@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { garden } from './floral'
 import { geodes } from './geodes'
-import { contour, contours, createShape, lineCount } from './geometry'
+import { contour, contours, createShape, lineCount, morph } from './geometry'
 import { field } from './layout'
+import { mosaic, mosaicPlan } from './mosaic'
 import { Performance } from './performance'
 import { randomSequence } from './random'
 import type { XY } from './voronoi'
@@ -15,7 +16,7 @@ function inside(face: XY[], [x, y]: number[]) {
 }
 
 describe('shared layouts', () => {
-  it.each(['floral', 'geodes', 'inlay'] as const)(
+  it.each(['floral', 'geodes', 'inlay', 'mosaic'] as const)(
     'starts %s in the live rotation, then moves on',
     (family) => {
       const art = new Performance(42, undefined, undefined, family)
@@ -89,6 +90,56 @@ describe('shared layouts', () => {
           expect(pts.every((p) => inside(cells[i % 15], p))).toBe(true)
         }
       }
+    }
+  })
+
+  it.each([11, 43, 58, 119])('fits mixed mosaic motifs inside their cells for seed %i', (seed) => {
+    const shape = createShape(randomSequence(seed), 'mosaic')
+    const plan = mosaicPlan(shape.variant)
+    const motifs = new Set(plan.map(({ cell }) => cell.family))
+    const fractals = ['canopy', 'dragon', 'gasket', 'nautilus', 'sierpinski']
+    const count = [...motifs].filter((name) => fractals.includes(name)).length
+    expect(count).toBeGreaterThanOrEqual(2)
+    expect(motifs.size - count).toBeGreaterThanOrEqual(2)
+    for (const side of [0, 1]) {
+      expect(plan).toHaveLength(lineCount(shape, 90, side))
+      for (const time of [0, 9, 36]) {
+        const invalid = plan.findIndex(({ cell }, i) => {
+          const points = mosaic(shape, side, i / (plan.length - 1), time)
+          return points.length !== 12 || !points.every((p) => inside(cell.face, p))
+        })
+        expect(invalid, `ink ${side} at ${time}s`).toBe(-1)
+      }
+    }
+  })
+
+  it('varies the mix itself across seeds and stays within the drawing budget', () => {
+    const mixes = new Set<string>()
+    const families = new Set<string>()
+    const random = randomSequence(381)
+    for (let i = 0; i < 128; i++) {
+      const plan = mosaicPlan(random())
+      expect(plan.length).toBeLessThanOrEqual(124)
+      const cells = new Set(plan.map(({ cell }) => cell))
+      expect([8, 9, 10]).toContain(cells.size)
+      const motifs = new Set([...cells].map((cell) => cell.family))
+      for (const family of motifs) families.add(family)
+      mixes.add([...motifs].sort().join(','))
+    }
+    expect(families.size).toBeGreaterThanOrEqual(14)
+    expect(mixes.size).toBeGreaterThan(100)
+  })
+
+  it('keeps the cached mosaic intact through ripples and transitions', () => {
+    const random = randomSequence(127)
+    const shape = createShape(random, 'mosaic')
+    const blend = morph(shape, createShape(random, 'floral'), 0.5)
+    const ripple = { x: 62, y: -36, power: 0.68, age: 0.5 }
+    for (const side of [0, 1]) {
+      const print = contours(shape, side, 3, 51, 1)
+      expect(contours(shape, side, 3, 51, 1, ripple)).not.toBe(print)
+      expect(contours(blend, side, 3, 51, 1)).not.toBe(print)
+      expect(contours(shape, side, 3, 51, 1)).toBe(print)
     }
   })
 })

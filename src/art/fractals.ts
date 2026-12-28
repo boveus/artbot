@@ -49,8 +49,8 @@ export function canopy(shape: Shape, side: number, s: number, time: number) {
 }
 
 // Recursively take one of the three corner triangles. The fourth,
-// central triangle remains unprinted at each of the four scales.
-export function sierpinski(shape: Shape, side: number, s: number, time: number) {
+// central triangle remains unprinted at each scale.
+export function sierpinski(shape: Shape, side: number, s: number, time: number, depth = 4) {
   const f = shape.fans[side]
   const sign = side ? 1 : -1
   const t = time * 0.22 + f.phase
@@ -59,10 +59,12 @@ export function sierpinski(shape: Shape, side: number, s: number, time: number) 
   const sweep = shape.hand * (shape.variant - 0.5) * 214 + 57 * sin(t + f.angle)
   const tilt = 27 * cos(t * 0.83) + 115 * shape.tilt
   const vertices = [[tilt, -height], [width, sweep], [-tilt, height]]
-  let index = Math.round(s * 80)
+  let index = Math.round(s * (3 ** depth - 1))
   let x = 0
   let y = 0
-  for (let scale = 0.5; scale >= 1 / 16; scale *= 0.5) {
+  let scale = 1
+  for (let level = 0; level < depth; level++) {
+    scale *= 0.5
     const [u, v] = vertices[index % 3]
     x += u * scale
     y += v * scale
@@ -70,8 +72,8 @@ export function sierpinski(shape: Shape, side: number, s: number, time: number) 
   }
   const opening = 0.91 + 0.1 * sin(t * 1.6 + y * 0.017 + x * 0.022)
   const [a, b, c] = vertices.map(([u, v]) => [
-    sign * (17 + shape.gap * 0.29 + x + u * opening / 16),
-    sign * (shape.rise * 0.53 + y + v * opening / 16),
+    sign * (17 + shape.gap * 0.29 + x + u * opening * scale),
+    sign * (shape.rise * 0.53 + y + v * opening * scale),
   ])
   const m = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]
   return [a, a, m, m, m, b, b, b, c, c, c, a].map(([u, v]) => [u, v])
@@ -177,23 +179,23 @@ export function gasket(shape: Shape, side: number, s: number, time: number) {
   ].map(([dx, dy]) => [w * (x + radius * dx), h * (y + radius * dy) + shape.rise * 0.3])
 }
 
-// Six paper folds. Each crease replaces a segment with two hinged
+// Each paper fold replaces a segment with two hinged
 // segments, reversing the direction of the fold for the second child.
-export function dragon(shape: Shape, side: number, s: number, time: number) {
+export function dragon(shape: Shape, side: number, s: number, time: number, depth = 6) {
   const f = shape.fans[side]
   const sign = side ? 1 : -1
-  const i = Math.round(s * 63)
+  const i = Math.round(s * (2 ** depth - 1))
   const t = time * 0.23 + f.phase
   let x = shape.gap * 0.38
   let y = shape.rise * 0.46
   let u = 317 + f.breadth * 0.28
   let v = 45 * sin(t) + shape.tilt * 215
   let fold = shape.hand
-  for (let depth = 5; depth >= 0; depth--) {
-    const ratio = 0.45 + 0.04 * shape.variant + 0.045 * sin(t + depth * f.wave) + f.angle * 0.08
+  for (let level = depth - 1; level >= 0; level--) {
+    const ratio = 0.45 + 0.04 * shape.variant + 0.045 * sin(t + level * f.wave) + f.angle * 0.08
     const mx = (x + u) / 2 - fold * ratio * (v - y)
     const my = (y + v) / 2 + fold * ratio * (u - x)
-    if ((i >> depth) & 1) {
+    if ((i >> level) & 1) {
       x = mx
       y = my
       fold = -shape.hand

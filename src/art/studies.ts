@@ -41,6 +41,7 @@ const titles: Record<Family, string[]> = {
   geodes: ['Agate', 'Deep Time', 'The Marble Quarry'],
   inlay: ['Marquetry', 'A Cut of Light', 'Paper Rosettes'],
   floral: ['Wild Margins', 'A Garden in Ink', 'Tendril'],
+  mosaic: ['A Quilt of Small Worlds', 'The Pattern Book', 'Pieces of a Whole'],
 }
 
 export type Store = Pick<Storage, 'getItem' | 'setItem'>
